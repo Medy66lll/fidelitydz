@@ -52,41 +52,55 @@ export default function LandingPage() {
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
                 {/* Left Column: Copy */}
                 <div className="lg:col-span-7 flex flex-col items-start space-y-6">
-                  {/* Dual-script Pill Badge with Shimmer */}
+                  {/* Pill Badge with Shimmer */}
                   <div className="inline-flex items-center gap-2 bg-emerald-50 border border-emerald-200/90 px-3.5 py-1.5 rounded-full shadow-xs fdz-shimmer-badge">
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
                     <span className="text-xs font-black text-emerald-900 tracking-tight">
-                      🇩🇿 N°1 de la Fidélité Digitale en Algérie
-                    </span>
-                    <span className="text-slate-300">|</span>
-                    <span className="text-xs font-black font-arabic text-emerald-700">
-                      منصة بطاقات الولاء الأولى
+                      {isAr
+                        ? '🇩🇿 منصة بطاقات الولاء الأولى في الجزائر'
+                        : '🇩🇿 N°1 de la Fidélité Digitale en Algérie'}
                     </span>
                   </div>
 
                   {/* Main Heading with Authentic Algerian Emerald Accent */}
-                  <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black text-slate-950 tracking-tight leading-[1.12]">
-                    Fidélisez vos clients en Algérie{' '}
-                    <span className="text-emerald-600 underline decoration-emerald-400 decoration-wavy decoration-2">
-                      sans application
-                    </span>{' '}
-                    à installer
-                  </h1>
-
-                  {/* Arabic Subtitle Card */}
-                  <div className="w-full bg-slate-100/90 p-4 rounded-2xl border border-slate-200/80 shadow-xs" dir="rtl">
-                    <p className="font-arabic text-base sm:text-lg font-bold text-slate-900 leading-relaxed">
-                      بطاقة ولاء رقمية لمتجرك في 5 دقائق بدون تطبيق — عبر رمز QR ورقم الهاتف فقط
-                    </p>
-                  </div>
+                  <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black text-slate-950 tracking-tight leading-[1.12]">
+                    {isAr ? (
+                      <>
+                        اكسب ولاء زبائنك في الجزائر{' '}
+                        <span className="text-emerald-600 underline decoration-emerald-400 decoration-wavy decoration-2">
+                          بدون تطبيق
+                        </span>{' '}
+                        للتحميل
+                      </>
+                    ) : (
+                      <>
+                        Fidélisez vos clients en Algérie{' '}
+                        <span className="text-emerald-600 underline decoration-emerald-400 decoration-wavy decoration-2">
+                          sans application
+                        </span>{' '}
+                        à installer
+                      </>
+                    )}
+                  </h2>
 
                   {/* Supporting description */}
                   <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-2xl font-medium">
-                    Passez au niveau supérieur. Créez un Club VIP digital pour votre commerce en quelques clics. 
-                    Oubliez les applications compliquées : vos clients s&apos;inscrivent en 5 secondes en scannant votre QR code.
-                    <strong className="text-slate-950 font-extrabold block mt-2">
-                      ✨ Gérez vos clients, envoyez des notifications push et boostez vos avis Google Maps !
-                    </strong>
+                    {isAr ? (
+                      <>
+                        بطاقة ولاء رقمية لمتجرك في 5 دقائق بدون تطبيق — عبر رمز QR ورقم الهاتف فقط.
+                        <strong className="text-slate-950 font-extrabold block mt-2">
+                          ✨ أدر زبائنك، أرسل إشعارات فورية وضاعف تقييمات متجرك على خرائط جوجل!
+                        </strong>
+                      </>
+                    ) : (
+                      <>
+                        Passez au niveau supérieur. Créez un Club VIP digital pour votre commerce en quelques clics.
+                        Oubliez les applications compliquées : vos clients s&apos;inscrivent en 5 secondes en scannant votre QR code.
+                        <strong className="text-slate-950 font-extrabold block mt-2">
+                          ✨ Gérez vos clients, envoyez des notifications push et boostez vos avis Google Maps !
+                        </strong>
+                      </>
+                    )}
                   </p>
 
                   {/* CTAs */}

@@ -46,7 +46,7 @@ export default function Footer() {
                 : 'La plateforme algérienne de référence pour la fidélisation client en commerce de détail, cafés et restaurants sans application à installer.'}
             </p>
             <div className="inline-flex items-center gap-1.5 text-xs text-emerald-300 font-bold bg-emerald-950/80 border border-emerald-800/80 px-3.5 py-1 rounded-full shadow-inner">
-              <span>🇩🇿 Fièrement conçu pour l&apos;Algérie</span>
+              <span>{isAr ? '🇩🇿 صُمم بفخر للجزائر' : "🇩🇿 Fièrement conçu pour l'Algérie"}</span>
             </div>
 
             {/* Réseaux Sociaux & Contact Officiel */}
@@ -140,6 +140,11 @@ export default function Footer() {
               <li>
                 <Link href="/privacy" className="hover:text-emerald-400 transition-colors">
                   {isAr ? 'سياسة الخصوصية' : 'Politique de confidentialité'}
+                </Link>
+              </li>
+              <li>
+                <Link href="/terms" className="hover:text-emerald-400 transition-colors">
+                  {isAr ? 'شروط الاستخدام' : "Conditions d'utilisation"}
                 </Link>
               </li>
             </ul>
