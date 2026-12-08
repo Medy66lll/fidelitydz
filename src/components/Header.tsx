@@ -16,8 +16,8 @@ export default function Header() {
 
   const navLinks = [
     { href: '/#fonctionnement', labelFr: 'Fonctionnement', labelAr: 'كيف يعمل' },
-    { href: '/#demo', labelFr: 'Démo Interactive', labelAr: 'تجربة حية' },
-    { href: '/#tarif', labelFr: 'Tarif Unique (3 900 DZD)', labelAr: 'الأسعار' },
+    { href: '/#demo', labelFr: 'Démo', labelAr: 'تجربة حية' },
+    { href: '/#tarif', labelFr: 'Tarif', labelAr: 'الأسعار' },
   ];
 
   return (
@@ -47,7 +47,7 @@ export default function Header() {
         </div>
 
         {/* Desktop Nav */}
-        <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1 min-w-0">
+        <nav className="hidden lg:flex items-center gap-1 shrink-0">
           {navLinks.map((link) => (
             <Link
               key={link.href}
