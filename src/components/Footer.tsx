@@ -3,13 +3,16 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useLanguage } from '@/context/LanguageContext';
+import { useMerchant } from '@/context/MerchantContext';
 import AlgerianPaymentBadges from './AlgerianPaymentBadges';
 import { QrCode, Heart, Instagram, MessageCircle, Mail } from 'lucide-react';
-import { db, FIDELITY_INSTAGRAM_URL, FIDELITY_INSTAGRAM_HANDLE, FIDELITY_WHATSAPP_URL, FIDELITY_CONTACT_EMAIL } from '@/lib/db';
+import { db, FIDELITY_INSTAGRAM_URL, FIDELITY_INSTAGRAM_HANDLE, FIDELITY_CONTACT_EMAIL } from '@/lib/db';
 
 export default function Footer() {
   const { language } = useLanguage();
+  const { isAuthenticated } = useMerchant();
   const isAr = language === 'ar';
+  const ownerWa = isAuthenticated ? db.getOwnerWhatsapp() : '';
   const [cookieAccepted, setCookieAccepted] = useState(true);
 
   useEffect(() => {
@@ -65,16 +68,18 @@ export default function Footer() {
                   <Instagram className="w-4 h-4 text-pink-400" />
                   <span>{FIDELITY_INSTAGRAM_HANDLE}</span>
                 </a>
-                <a
-                  href={`https://wa.me/${db.getOwnerWhatsapp() || '213541534762'}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 hover:text-white hover:border-emerald-500/60 hover:scale-[1.02] transition-all text-xs font-bold"
-                  title="Contacter le Support WhatsApp"
-                >
-                  <MessageCircle className="w-4 h-4 text-emerald-400" />
-                  <span>WhatsApp</span>
-                </a>
+                {isAuthenticated && ownerWa && (
+                  <a
+                    href={`https://wa.me/${ownerWa}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 hover:text-white hover:border-emerald-500/60 hover:scale-[1.02] transition-all text-xs font-bold"
+                    title="Support WhatsApp Commerçant"
+                  >
+                    <MessageCircle className="w-4 h-4 text-emerald-400" />
+                    <span>WhatsApp Pro</span>
+                  </a>
+                )}
                 <a
                   href={`mailto:${FIDELITY_CONTACT_EMAIL}`}
                   className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-blue-500/15 border border-blue-500/30 text-blue-300 hover:text-white hover:border-blue-500/60 hover:scale-[1.02] transition-all text-xs font-bold"

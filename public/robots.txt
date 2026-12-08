@@ -32,4 +32,4 @@ User-agent: Google-Extended
 Allow: /
 Allow: /llms.txt
 
-Sitemap: https://fidelitydz.vercel.app/sitemap.xml
+Sitemap: https://www.fidelitydz.com/sitemap.xml

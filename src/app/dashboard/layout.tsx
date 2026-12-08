@@ -7,7 +7,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useMerchant } from '@/context/MerchantContext';
 import LanguageToggle from '@/components/LanguageToggle';
 import SupportWidget from '@/components/SupportWidget';
-import { db, FIDELITY_INSTAGRAM_URL, FIDELITY_INSTAGRAM_HANDLE, FIDELITY_WHATSAPP_URL } from '@/lib/db';
+import { db, FIDELITY_INSTAGRAM_URL, FIDELITY_INSTAGRAM_HANDLE, FIDELITY_CONTACT_EMAIL } from '@/lib/db';
 import {
   LayoutDashboard,
   Palette,
@@ -184,7 +184,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row relative overflow-x-hidden">
+    <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row relative overflow-x-clip">
       {/* Mobile Top Header */}
       <div className="lg:hidden bg-slate-900 text-white px-4 py-3 flex items-center justify-between sticky top-0 z-50 shadow-md">
         <div className="flex items-center gap-2.5">
@@ -192,6 +192,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             onClick={() => setSidebarOpen(!sidebarOpen)}
             className="p-1.5 rounded-lg bg-slate-800 text-slate-200"
             type="button"
+            aria-label="Menu navigation"
           >
             {sidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -220,9 +221,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         />
       )}
 
-      {/* Sidebar Navigation — Toujours visible sur Desktop (lg:sticky lg:translate-x-0), tiroir sur Mobile */}
+      {/* Sidebar Navigation — Fixée sur toute la hauteur de l'écran (Desktop & Mobile) sans zone blanche au scroll */}
       <aside
-        className={`fixed lg:sticky top-0 left-0 h-screen z-50 lg:z-30 w-64 shrink-0 bg-slate-900 text-slate-300 flex flex-col justify-between transition-transform duration-300 ease-in-out border-r border-slate-800 overflow-y-auto shadow-2xl lg:shadow-none ${
+        className={`fixed inset-y-0 left-0 h-[100dvh] z-50 lg:z-40 w-64 shrink-0 bg-slate-900 text-slate-300 flex flex-col justify-between transition-transform duration-300 ease-in-out border-r border-slate-800 overflow-y-auto shadow-2xl lg:shadow-none ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
@@ -438,11 +439,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <span>{FIDELITY_INSTAGRAM_HANDLE}</span>
             </a>
             <a
-              href={FIDELITY_WHATSAPP_URL}
+              href={
+                db.getOwnerWhatsapp()
+                  ? `https://wa.me/${db.getOwnerWhatsapp()}`
+                  : `mailto:${FIDELITY_CONTACT_EMAIL}`
+              }
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 text-emerald-400 hover:text-emerald-300 font-bold transition text-[11px]"
-              title="Support WhatsApp"
+              title="Support Commerçant Dédié"
             >
               <MessageCircle className="w-3.5 h-3.5" />
               <span>Support</span>
@@ -457,7 +462,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 w-full relative z-10 flex flex-col">
+      <main className="flex-1 min-w-0 w-full lg:pl-64 relative z-10 flex flex-col">
         {/* Desktop Header */}
         <header className="hidden lg:flex items-center justify-between px-8 py-4 bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
           <div className="flex items-center gap-4">

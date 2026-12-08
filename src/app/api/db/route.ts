@@ -1026,7 +1026,7 @@ export async function GET(req: NextRequest) {
       connected: mPing.ok,
       error_details: mPing.ok ? null : 'Connexion au service requise',
       keys_configured: getCandidateKeys().length > 0,
-      owner_whatsapp: '213541534762',
+      owner_whatsapp: null,
       merchants: [],
       programs: [],
       cards: [],
@@ -1036,20 +1036,11 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  const [mRes, pRows, cRows, oRows, payRows, txRows, settingsRows] = await Promise.all([
-    sbRequest('merchants?order=created_at.desc', 'GET'),
-    sbSelect('loyalty_programs', ''),
-    sbSelect('customer_cards', 'order=last_visit_at.desc'),
-    sbSelect('personalized_offers', 'order=created_at.desc'),
-    sbSelect('subscription_payments', 'order=created_at.desc'),
-    sbSelect('loyalty_transactions', 'order=created_at.desc&limit=200'),
-    sbSelect('platform_settings', 'id=eq.1'),
-  ]);
-
+  // Requête ciblée : pour un commerçant, on ne charge que ses propres établissements/données (évite le plafond PostgREST 1000 lignes)
+  const targetUuid = reqMerchantId ? ensureUuid(reqMerchantId) : '';
+  const mRes = await sbRequest('merchants?order=created_at.desc', 'GET');
   const mRows = mRes.ok && Array.isArray(mRes.data) ? mRes.data : null;
   const allMerchants = Array.isArray(mRows) ? mRows.map(unpackMerchantFromDb) : [];
-  const allPayments = Array.isArray(payRows) ? payRows.map(unpackPaymentFromDb) : [];
-  const targetUuid = reqMerchantId ? ensureUuid(reqMerchantId) : '';
 
   const primaryMerchant = allMerchants.find(
     (m: any) => m && (m.id === reqMerchantId || m.id === targetUuid || m.slug === reqMerchantId)
@@ -1069,6 +1060,37 @@ export async function GET(req: NextRequest) {
     expiredRes.cookies.delete('fidelitydz_session');
     return expiredRes;
   }
+
+  const rootId = primaryMerchant ? primaryMerchant.parent_merchant_id || primaryMerchant.id : targetUuid;
+  const ownerPhone = primaryMerchant ? normalizeDzPhone(primaryMerchant.phone) : '';
+
+  const scopedMerchants = reqAdminSession
+    ? allMerchants.filter(Boolean)
+    : allMerchants.filter((m: any) => {
+        if (!m) return false;
+        if (m.id === reqMerchantId || m.id === targetUuid || m.slug === reqMerchantId) return true;
+        if (rootId && (m.id === rootId || m.parent_merchant_id === rootId)) return true;
+        if (ownerPhone && normalizeDzPhone(m.phone) === ownerPhone) return true;
+        return false;
+      });
+
+  const allowedMerchantIds = new Set(scopedMerchants.map((m: any) => String(m.id)));
+  const idsList = Array.from(allowedMerchantIds).filter((id) => isSafeUuid(id));
+  const merchantInFilter = !reqAdminSession && idsList.length > 0 ? `merchant_id=in.(${idsList.join(',')})` : '';
+
+  const [pRows, cRows, oRows, payRows, txRows, settingsRows] =
+    !reqAdminSession && idsList.length === 0
+      ? [[], [], [], [], [], []]
+      : await Promise.all([
+          sbSelect('loyalty_programs', merchantInFilter),
+          sbSelect('customer_cards', merchantInFilter ? `${merchantInFilter}&order=last_visit_at.desc` : 'order=last_visit_at.desc'),
+          sbSelect('personalized_offers', merchantInFilter ? `${merchantInFilter}&order=created_at.desc` : 'order=created_at.desc'),
+          sbSelect('subscription_payments', merchantInFilter ? `${merchantInFilter}&order=created_at.desc` : 'order=created_at.desc'),
+          sbSelect('loyalty_transactions', merchantInFilter ? `${merchantInFilter}&order=created_at.desc&limit=200` : 'order=created_at.desc&limit=200'),
+          sbSelect('platform_settings', 'id=eq.1'),
+        ]);
+
+  const allPayments = Array.isArray(payRows) ? payRows.map(unpackPaymentFromDb) : [];
 
   // Vérification stricte de l'appareil actif et rafraîchissement du compteur 6h AFK
   if (!reqAdminSession && primaryMerchant && reqDeviceId) {
@@ -1100,23 +1122,8 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  const rootId = primaryMerchant ? primaryMerchant.parent_merchant_id || primaryMerchant.id : targetUuid;
-  const ownerPhone = primaryMerchant ? normalizeDzPhone(primaryMerchant.phone) : '';
-
   // Règle 5 : Ne jamais retourner le hash du mot de passe ni du PIN caissier dans les réponses JSON
-  const merchants = reqAdminSession
-    ? allMerchants.filter(Boolean).map(stripSensitiveMerchantFields)
-    : allMerchants
-        .filter((m: any) => {
-          if (!m) return false;
-          if (m.id === reqMerchantId || m.id === targetUuid || m.slug === reqMerchantId) return true;
-          if (rootId && (m.id === rootId || m.parent_merchant_id === rootId)) return true;
-          if (ownerPhone && normalizeDzPhone(m.phone) === ownerPhone) return true;
-          return false;
-        })
-        .map(stripSensitiveMerchantFields);
-
-  const allowedMerchantIds = new Set(merchants.filter(Boolean).map((m: any) => m.id));
+  const merchants = scopedMerchants.map(stripSensitiveMerchantFields);
   const filterByMerchant = (rows: any[] | null) => {
     if (!Array.isArray(rows)) return [];
     if (reqAdminSession) return rows;
@@ -1137,7 +1144,7 @@ export async function GET(req: NextRequest) {
     ? allPayments
     : allPayments.filter((p: any) => allowedMerchantIds.has(p.merchant_id));
   const settings = Array.isArray(settingsRows) && settingsRows.length > 0 ? settingsRows[0] : null;
-  let ownerWhatsapp = '213541534762';
+  let ownerWhatsapp = process.env.OWNER_WHATSAPP || '213541534762';
   let ownerInstagram = 'https://www.instagram.com/fidelity.dz';
   if (settings) {
     if (settings.owner_whatsapp) {
@@ -1375,6 +1382,7 @@ export async function POST(req: NextRequest) {
               quota_users_exceeded: true,
               max_users: maxUsers,
               active_devices_count: activeList.length,
+              owner_whatsapp: process.env.OWNER_WHATSAPP || '213541534762',
               error: `Accès bloqué : ${activeList.length}/${maxUsers} appareils sont déjà connectés simultanément sur ce compte (expiration automatique après 6h d'inactivité AFK). Déconnectez un appareil ouvert ou ajoutez une extension Utilisateur (+500 DZD/mois).`,
             },
             { status: 403 }
@@ -1402,6 +1410,7 @@ export async function POST(req: NextRequest) {
         merchant: safeMerchant,
         role: loginRole,
         merchant_token: merchantToken,
+        owner_whatsapp: process.env.OWNER_WHATSAPP || '213541534762',
       });
       setMerchantAuthCookie(loginResp, merchantToken);
       return loginResp;
@@ -1898,6 +1907,7 @@ export async function POST(req: NextRequest) {
       const resp = NextResponse.json({
         success: true,
         merchant: safeReturnedMerchant,
+        owner_whatsapp: process.env.OWNER_WHATSAPP || '213541534762',
         ...(savedProg ? { program: savedProg } : {}),
         ...(freshToken ? { merchant_token: freshToken } : {}),
       });
@@ -2029,12 +2039,19 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      // Si un client non connecté appelle save_card sans transaction autorisée sur une carte déjà existante, bloquer la modification du solde
-      if (duplicateCard && !canAccessMerchant(session, mId)) {
-        return NextResponse.json({
-          success: true,
-          card: duplicateCard,
-        });
+      // Règle 3 : Bloquer toute création/modification directe de solde via save_card sans session commerçant/admin
+      if (!canAccessMerchant(session, mId)) {
+        if (duplicateCard) {
+          return NextResponse.json({
+            success: true,
+            card: duplicateCard,
+          });
+        }
+        logSecurityEvent('UNAUTHORIZED_ACCESS', ip, { action: 'save_card', reason: 'unauthenticated_new_card' }, 'WARN');
+        return NextResponse.json(
+          { success: false, error: 'Accès refusé : inscription client uniquement via /join.' },
+          { status: 403 }
+        );
       }
 
       const effectiveCardInput = duplicateCard

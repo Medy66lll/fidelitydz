@@ -101,7 +101,7 @@ CREATE TABLE IF NOT EXISTS platform_settings (
 );
 
 INSERT INTO platform_settings (id, platform_name, plan_price_dzd, trial_days, owner_account_name, owner_rip_number, owner_ccp_number, owner_ccp_key, owner_whatsapp, chargily_mode)
-VALUES (1, 'FidelityDZ', 3900, 14, 'KAZI TANI MOHAMMED EL MEHDI', '00799999004172668994', '41726689', '87', '213541534762', 'test')
+VALUES (1, 'FidelityDZ', 3900, 14, 'KAZI TANI MOHAMMED EL MEHDI', '00799999004172668994', '41726689', '87', '213550000000', 'test')
 ON CONFLICT (id) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS merchants (

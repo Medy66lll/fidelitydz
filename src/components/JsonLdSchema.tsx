@@ -6,9 +6,9 @@ export default function JsonLdSchema() {
     '@graph': [
       {
         '@type': 'SoftwareApplication',
-        '@id': 'https://fidelitydz.vercel.app/#software',
+        '@id': 'https://www.fidelitydz.com/#software',
         'name': 'FidelityDZ',
-        'url': 'https://fidelitydz.vercel.app',
+        'url': 'https://www.fidelitydz.com',
         'email': 'fidelitydz.service@gmail.com',
         'applicationCategory': 'BusinessApplication',
         'operatingSystem': 'Web, Android, iOS',
@@ -35,7 +35,7 @@ export default function JsonLdSchema() {
           }
         ],
         'description':
-          "Plateforme SaaS algÃ©rienne de cartes de fidÃ©litÃ© digitales pour commerces, restaurants et coffee shops. ZÃ©ro tÃ©lÃ©chargement d'application pour les clients.",
+          "Plateforme SaaS algérienne de cartes de fidélité digitales pour commerces, restaurants et coffee shops. Zéro téléchargement d'application pour les clients.",
         'aggregateRating': {
           '@type': 'AggregateRating',
           'ratingValue': '4.9',
@@ -44,33 +44,33 @@ export default function JsonLdSchema() {
       },
       {
         '@type': 'FAQPage',
-        '@id': 'https://fidelitydz.vercel.app/#faq',
+        '@id': 'https://www.fidelitydz.com/#faq',
         'mainEntity': [
           {
             '@type': 'Question',
-            'name': "Est-ce que mes clients doivent tÃ©lÃ©charger une application ?",
+            'name': 'Est-ce que mes clients doivent télécharger une application ?',
             'acceptedAnswer': {
               '@type': 'Answer',
               'text':
-                "Non, absolument pas. La carte de fidÃ©litÃ© digitale FidelityDZ s'ouvre directement dans le navigateur du smartphone (iPhone ou Android) par simple scan du QR code. Le client peut l'ajouter Ã  son Ã©cran d'accueil en 3 secondes."
+                "Non, absolument pas. La carte de fidélité digitale FidelityDZ s'ouvre directement dans le navigateur du smartphone (iPhone ou Android) par simple scan du QR code. Le client peut l'ajouter à son écran d'accueil en 3 secondes."
             }
           },
           {
             '@type': 'Question',
-            'name': "Quels sont les modes de paiement acceptÃ©s en AlgÃ©rie ?",
+            'name': 'Quels sont les modes de paiement acceptés en Algérie ?',
             'acceptedAnswer': {
               '@type': 'Answer',
               'text':
-                "Nous acceptons les paiements 100% algÃ©riens en Dinars (DZD) : carte Edahabia et carte CIB en ligne via Chargily Pay, ainsi que les virements directs BaridiMob et versements CCP."
+                'Nous acceptons les paiements 100% algériens en Dinars (DZD) : virements directs BaridiMob (RIP) et versements CCP.'
             }
           },
           {
             '@type': 'Question',
-            'name': "Quel matÃ©riel est nÃ©cessaire en caisse pour scanner ?",
+            'name': 'Quel matériel est nécessaire en caisse pour scanner ?',
             'acceptedAnswer': {
               '@type': 'Answer',
               'text':
-                "Aucun matÃ©riel spÃ©cial n'est requis. Le commerÃ§ant ou le serveur utilise simplement son smartphone ou sa tablette ordinaire en se connectant Ã  l'application scanner ultra-rapide FidelityDZ."
+                "Aucun matériel spécial n'est requis. Le commerçant ou le serveur utilise simplement son smartphone ou sa tablette ordinaire en se connectant à l'application scanner ultra-rapide FidelityDZ."
             }
           }
         ]

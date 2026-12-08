@@ -75,7 +75,7 @@ function BillingContent() {
 
 
   const getWhatsAppAddonUrl = (addonType: string, priceDesc: string) => {
-    const ownerWa = db.getOwnerWhatsapp() || '213541534762';
+    const ownerWa = db.getOwnerWhatsapp();
     const text = `🚀 *DEMANDE D'EXTENSION (ADD-ON)*
 
 🏪 *Commerce :* ${currentMerchant?.business_name}
@@ -85,14 +85,18 @@ Je souhaite augmenter ma limite pour : *${addonType}*
 Tarif estimé : ${priceDesc}
 
 Merci de mettre à jour mes limites sur le serveur Supabase.`;
-    return `https://wa.me/${ownerWa}?text=${encodeURIComponent(text)}`;
+    return ownerWa
+      ? `https://wa.me/${ownerWa}?text=${encodeURIComponent(text)}`
+      : `mailto:fidelitydz.service@gmail.com?subject=${encodeURIComponent(`Extension FidelityDZ - ${addonType}`)}&body=${encodeURIComponent(text)}`;
   };
 
   const getReceiptWhatsAppUrl = (payment: SubscriptionPayment) => {
-    const ownerWa = db.getOwnerWhatsapp() || '213541534762';
-    const total = 3900 + (Math.max(0, (currentMerchant?.max_cards || 100) - 100) / 500) * 1000 + (Math.max(0, (currentMerchant?.max_push_per_week || 100) - 100) / 300) * 800 + (Math.max(0, (currentMerchant?.max_users || 2) - 2)) * 500 + (Math.max(0, (currentMerchant?.max_active_offers || 3) - 3) / 5) * 500 + (Math.max(0, (currentMerchant?.max_locations || 1) - 1)) * 1500;
+    const ownerWa = db.getOwnerWhatsapp();
+    const total = 3900 + (Math.max(0, (currentMerchant?.max_cards || 100) - 100) / 100) * 500 + (Math.max(0, (currentMerchant?.max_push_per_week || 100) - 100) / 100) * 400 + (Math.max(0, (currentMerchant?.max_users || 2) - 2)) * 500 + (Math.max(0, (currentMerchant?.max_active_offers || 3) - 3)) * 300 + (Math.max(0, (currentMerchant?.max_locations || 1) - 1)) * 1500;
     const text = `💳 *NOUVEAU REÇU DE PAIEMENT (${total} DZD)*\n\n🏪 *Commerce :* ${currentMerchant?.business_name}\n📞 *Tél Commerçant :* ${currentMerchant?.phone}\n🏦 *Méthode :* ${payment.payment_method}\n🔢 *Expéditeur :* ${payment.transaction_reference}\n💰 *Montant :* ${total} DZD\n\nMerci de valider mon abonnement sur l'espace Super-Admin FidelityDZ.`;
-    return `https://wa.me/${ownerWa}?text=${encodeURIComponent(text)}`;
+    return ownerWa
+      ? `https://wa.me/${ownerWa}?text=${encodeURIComponent(text)}`
+      : `mailto:fidelitydz.service@gmail.com?subject=${encodeURIComponent(`Reçu paiement FidelityDZ - ${currentMerchant?.business_name}`)}&body=${encodeURIComponent(text)}`;
   };
 
   // Soumettre reçu BaridiMob ou CCP vers Supabase + Admin + WhatsApp

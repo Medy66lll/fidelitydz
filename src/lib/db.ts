@@ -80,8 +80,8 @@ export function unpackProgram(prog: LoyaltyProgram | null | undefined): LoyaltyP
 
 export const FIDELITY_INSTAGRAM_URL = 'https://www.instagram.com/fidelity.dz';
 export const FIDELITY_INSTAGRAM_HANDLE = '@fidelity.dz';
-export const FIDELITY_WHATSAPP_PHONE = '213541534762';
-export const FIDELITY_WHATSAPP_URL = 'https://wa.me/213541534762';
+export const FIDELITY_WHATSAPP_PHONE = '';
+export const FIDELITY_WHATSAPP_URL = 'mailto:fidelitydz.service@gmail.com';
 export const FIDELITY_CONTACT_EMAIL = 'fidelitydz.service@gmail.com';
 
 export const defaultPlatformSettings: PlatformSettings = {
@@ -93,7 +93,7 @@ export const defaultPlatformSettings: PlatformSettings = {
   owner_rip_number: '00799999004172668994',
   owner_ccp_number: '41726689',
   owner_ccp_key: '87',
-  owner_whatsapp: '213541534762',
+  owner_whatsapp: '',
   owner_instagram: 'https://www.instagram.com/fidelity.dz',
   owner_email: 'fidelitydz.service@gmail.com',
   chargily_mode: 'test',
@@ -267,7 +267,7 @@ class FidelityDatabase {
   }
 
   getOwnerWhatsapp(): string {
-    return this.getStorage('owner_whatsapp', defaultPlatformSettings.owner_whatsapp || '213541534762');
+    return this.getStorage('owner_whatsapp', '');
   }
 
   async saveOwnerWhatsapp(phone: string): Promise<void> {
@@ -456,6 +456,9 @@ class FidelityDatabase {
     });
 
     if (apiRes) {
+      if (apiRes.owner_whatsapp) {
+        this.setStorage('owner_whatsapp', apiRes.owner_whatsapp);
+      }
       if (apiRes.success && apiRes.merchant) {
         const loginRole: 'MANAGER' | 'CASHIER' = apiRes.role === 'CASHIER' ? 'CASHIER' : 'MANAGER';
         this.setSessionRole(loginRole);
@@ -612,6 +615,9 @@ class FidelityDatabase {
     };
     const program = this.getProgramByMerchantId(fixed.id);
     const res = await postApiDb({ action: 'save_merchant', merchant: fixed, program });
+    if (res && res.owner_whatsapp) {
+      this.setStorage('owner_whatsapp', res.owner_whatsapp);
+    }
     const finalMerchant = res && res.success && res.merchant ? res.merchant : fixed;
     this.saveMerchantLocalOnly(finalMerchant);
     if (res && res.program) {

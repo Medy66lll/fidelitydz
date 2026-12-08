@@ -7,7 +7,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useMerchant } from '@/context/MerchantContext';
 import LanguageToggle from '@/components/LanguageToggle';
 import SupportWidget from '@/components/SupportWidget';
-import { db, FIDELITY_INSTAGRAM_URL, FIDELITY_INSTAGRAM_HANDLE, FIDELITY_WHATSAPP_URL } from '@/lib/db';
+import { db, FIDELITY_INSTAGRAM_URL, FIDELITY_INSTAGRAM_HANDLE, FIDELITY_CONTACT_EMAIL } from '@/lib/db';
 import { QrCode, Lock, Phone, ArrowRight, Store, Sparkles, ShieldCheck, Instagram, MessageCircle } from 'lucide-react';
 
 export default function MerchantLoginPage() {
@@ -93,9 +93,17 @@ export default function MerchantLoginPage() {
               <div className="font-bold leading-relaxed">{error}</div>
               {error.includes('appareils') && (
                 <a
-                  href={`https://wa.me/${db.getOwnerWhatsapp() || '213541534762'}?text=${encodeURIComponent(
-                    `📱 *DEMANDE EXTENSION APPAREILS*\n\nIdentifiant : ${identifier}\nJe souhaite débloquer la connexion pour un appareil supplémentaire.`
-                  )}`}
+                  href={
+                    db.getOwnerWhatsapp()
+                      ? `https://wa.me/${db.getOwnerWhatsapp()}?text=${encodeURIComponent(
+                          `📱 *DEMANDE EXTENSION APPAREILS*\n\nIdentifiant : ${identifier}\nJe souhaite débloquer la connexion pour un appareil supplémentaire.`
+                        )}`
+                      : `mailto:${FIDELITY_CONTACT_EMAIL}?subject=${encodeURIComponent(
+                          'Demande extension appareils FidelityDZ'
+                        )}&body=${encodeURIComponent(
+                          `Identifiant : ${identifier}\nJe souhaite débloquer la connexion pour un appareil supplémentaire.`
+                        )}`
+                  }
                   target="_blank"
                   rel="noreferrer"
                   className="w-full py-2.5 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-md transition-all"
@@ -196,13 +204,11 @@ export default function MerchantLoginPage() {
           </a>
           <span>•</span>
           <a
-            href={FIDELITY_WHATSAPP_URL}
-            target="_blank"
-            rel="noopener noreferrer"
+            href={`mailto:${FIDELITY_CONTACT_EMAIL}`}
             className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300 font-semibold transition"
           >
             <MessageCircle className="w-3.5 h-3.5" />
-            <span>Support WhatsApp</span>
+            <span>{FIDELITY_CONTACT_EMAIL}</span>
           </a>
         </div>
       </footer>

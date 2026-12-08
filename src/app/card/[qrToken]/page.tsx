@@ -10,7 +10,6 @@ import { db } from '@/lib/db';
 import { CustomerCard, Merchant, LoyaltyProgram, PersonalizedOffer, RewardTier } from '@/lib/types';
 import { useLanguage } from '@/context/LanguageContext';
 import LanguageToggle from '@/components/LanguageToggle';
-import SupportWidget from '@/components/SupportWidget';
 import { QRCodeSVG, QRCodeCanvas } from 'qrcode.react';
 import confetti from 'canvas-confetti';
 import {
@@ -520,7 +519,6 @@ export default function CustomerCardPage() {
             <span>Vérifier si ma carte est débloquée</span>
           </button>
         </div>
-        <SupportWidget defaultRole="CUSTOMER" merchantName={card.customer_name} merchantPhone={card.customer_phone} />
       </div>
     );
   }
@@ -1266,7 +1264,6 @@ export default function CustomerCardPage() {
           </a>
         </div>
       </footer>
-      <SupportWidget defaultRole="CUSTOMER" merchantName={card.customer_name} merchantPhone={card.customer_phone} />
     </div>
   );
 }

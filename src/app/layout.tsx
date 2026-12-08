@@ -1,8 +1,23 @@
 import type { Metadata, Viewport } from 'next';
+import { Plus_Jakarta_Sans, Cairo } from 'next/font/google';
 import './globals.css';
 import { LanguageProvider } from '@/context/LanguageContext';
 import { MerchantProvider } from '@/context/MerchantContext';
 import JsonLdSchema from '@/components/JsonLdSchema';
+
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700', '800'],
+  variable: '--font-jakarta',
+  display: 'swap',
+});
+
+const cairo = Cairo({
+  subsets: ['arabic', 'latin'],
+  weight: ['400', '500', '600', '700', '800', '900'],
+  variable: '--font-cairo',
+  display: 'swap',
+});
 
 export const viewport: Viewport = {
   themeColor: '#10b981',
@@ -12,7 +27,10 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://fidelitydz.vercel.app'),
+  metadataBase: new URL('https://www.fidelitydz.com'),
+  alternates: {
+    canonical: '/',
+  },
   title: 'FidelityDZ — N°1 de la Carte de Fidélité Digitale en Algérie',
   description:
     'Créez votre programme de fidélité digital en 2 minutes. Sans application à télécharger pour vos clients. QR Code, Tampons, Points, Offres VIP et Paiement sécurisé BaridiMob / CCP.',
@@ -36,7 +54,7 @@ export const metadata: Metadata = {
       'Fidélisez vos clients en Algérie sur leur téléphone (05/06/07) par simple scan QR Code en caisse.',
     type: 'website',
     locale: 'fr_DZ',
-    url: 'https://fidelitydz.vercel.app',
+    url: 'https://www.fidelitydz.com',
     siteName: 'FidelityDZ',
     images: [
       {
@@ -66,7 +84,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="fr" dir="ltr">
+    <html lang="fr" dir="ltr" className={`${plusJakarta.variable} ${cairo.variable}`}>
       <body className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
         <JsonLdSchema />
         <LanguageProvider>

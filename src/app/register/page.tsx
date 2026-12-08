@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useLanguage } from '@/context/LanguageContext';
 import { useMerchant } from '@/context/MerchantContext';
 import LanguageToggle from '@/components/LanguageToggle';
-import { db, generateUuid, FIDELITY_INSTAGRAM_URL, FIDELITY_INSTAGRAM_HANDLE, FIDELITY_WHATSAPP_URL } from '@/lib/db';
+import { db, generateUuid, FIDELITY_INSTAGRAM_URL, FIDELITY_INSTAGRAM_HANDLE, FIDELITY_CONTACT_EMAIL } from '@/lib/db';
 import { Merchant, ALGERIAN_WILAYAS_69 } from '@/lib/types';
 import {
   QrCode,
@@ -118,10 +118,12 @@ export default function RegisterMerchantPage() {
   };
 
   const getWhatsAppAdminNotificationUrl = (m: Merchant) => {
-    const ownerWa = db.getOwnerWhatsapp() || '213541534762';
+    const ownerWa = db.getOwnerWhatsapp();
     // Confidentialité : ne jamais inclure le mot de passe en clair dans le message WhatsApp
-    const text = `🆕 *NOUVEAU COMMERCE INSCRIT (ESSAI 14 JOURS)*\n\n🏪 *Commerce :* ${m.business_name}\n📍 *Wilaya :* ${m.wilaya}\n📍 *Localisation :* ${m.address || 'Non renseignée'}\n📧 *Email :* ${m.email}\n📂 *Catégorie :* ${m.category}\n📞 *Tél Gérant :* ${m.phone}\n🔗 *Lien QR Client :* ${typeof window !== 'undefined' ? window.location.origin : 'https://fidelitydz.vercel.app'}/join/${m.slug}\n⏳ *Fin essai 14j :* ${new Date(m.subscription_ends_at).toLocaleDateString('fr-DZ')}`;
-    return `https://wa.me/${ownerWa}?text=${encodeURIComponent(text)}`;
+    const text = `🆕 *NOUVEAU COMMERCE INSCRIT (ESSAI 14 JOURS)*\n\n🏪 *Commerce :* ${m.business_name}\n📍 *Wilaya :* ${m.wilaya}\n📍 *Localisation :* ${m.address || 'Non renseignée'}\n📧 *Email :* ${m.email}\n📂 *Catégorie :* ${m.category}\n📞 *Tél Gérant :* ${m.phone}\n🔗 *Lien QR Client :* ${typeof window !== 'undefined' ? window.location.origin : 'https://www.fidelitydz.com'}/join/${m.slug}\n⏳ *Fin essai 14j :* ${new Date(m.subscription_ends_at).toLocaleDateString('fr-DZ')}`;
+    return ownerWa
+      ? `https://wa.me/${ownerWa}?text=${encodeURIComponent(text)}`
+      : `mailto:${FIDELITY_CONTACT_EMAIL}?subject=${encodeURIComponent('Nouveau commerce inscrit FidelityDZ')}&body=${encodeURIComponent(text)}`;
   };
 
   const handleRegister = async (e: React.FormEvent) => {
@@ -149,8 +151,8 @@ export default function RegisterMerchantPage() {
       return;
     }
 
-    if (password.trim().length < 4) {
-      setError("Veuillez choisir un mot de passe d'au moins 4 caractères pour sécuriser votre espace.");
+    if (password.trim().length < 6) {
+      setError("Veuillez choisir un mot de passe d'au moins 6 caractères pour sécuriser votre espace.");
       return;
     }
 
@@ -540,13 +542,11 @@ export default function RegisterMerchantPage() {
           </a>
           <span>•</span>
           <a
-            href={FIDELITY_WHATSAPP_URL}
-            target="_blank"
-            rel="noopener noreferrer"
+            href={`mailto:${FIDELITY_CONTACT_EMAIL}`}
             className="inline-flex items-center gap-1 text-emerald-600 hover:text-emerald-700 font-semibold transition"
           >
             <MessageCircle className="w-3.5 h-3.5" />
-            <span>Support WhatsApp</span>
+            <span>{FIDELITY_CONTACT_EMAIL}</span>
           </a>
         </div>
       </footer>

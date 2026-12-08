@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { MessageCircle, X, Send, HelpCircle, Store, User, Globe, Instagram, Mail } from 'lucide-react';
 import { db, FIDELITY_INSTAGRAM_URL, FIDELITY_INSTAGRAM_HANDLE, FIDELITY_CONTACT_EMAIL } from '@/lib/db';
+import { useMerchant } from '@/context/MerchantContext';
 
 interface SupportWidgetProps {
   defaultRole?: 'MERCHANT' | 'CUSTOMER' | 'VISITOR';
@@ -37,7 +38,17 @@ export default function SupportWidget({
   merchantName = '',
   merchantPhone = '',
 }: SupportWidgetProps) {
+  const { isAuthenticated } = useMerchant();
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open]);
   const [role, setRole] = useState<'MERCHANT' | 'CUSTOMER' | 'VISITOR'>(defaultRole);
   const [topic, setTopic] = useState(TOPICS_BY_ROLE[defaultRole][0]);
   const [senderName, setSenderName] = useState(merchantName);
@@ -49,32 +60,45 @@ export default function SupportWidget({
     setTopic(TOPICS_BY_ROLE[newRole][0]);
   };
 
-  const handleSendWhatsApp = (e: React.FormEvent) => {
+  const ownerWa = isAuthenticated ? db.getOwnerWhatsapp() : '';
+
+  const handleSendSupport = (e: React.FormEvent) => {
     e.preventDefault();
-    const ownerWa = db.getOwnerWhatsapp() || '213541534762';
     const roleLabel =
       role === 'MERCHANT' ? '🏪 COMMERÇANT' : role === 'CUSTOMER' ? '📱 CLIENT CARTE' : '🌐 VISITEUR SITE';
-    const text = `🆘 *SUPPORT FIDELITYDZ FILTRÉ*\n\n👤 *Profil :* ${roleLabel}\n📌 *Sujet :* ${topic}\n🏷️ *Nom / Commerce :* ${senderName || 'Non précisé'}\n📞 *Téléphone :* ${senderPhone || 'Non précisé'}\n\n💬 *Message :*\n${details || 'Bonjour, j\'ai besoin d\'assistance concernant ce sujet.'}`;
-    window.open(`https://wa.me/${ownerWa}?text=${encodeURIComponent(text)}`, '_blank');
+    const text = `🆘 *SUPPORT FIDELITYDZ FILTRÉ*\n\n👤 *Profil :* ${roleLabel}\n📌 *Sujet :* ${topic}\n🏷️ *Nom / Commerce :* ${senderName || 'Non précisé'}\n📞 *Téléphone :* ${senderPhone || 'Non précisé'}\n\n💬 *Message :*\n${details || "Bonjour, j'ai besoin d'assistance concernant ce sujet."}`;
+
+    if (isAuthenticated && ownerWa) {
+      window.open(`https://wa.me/${ownerWa}?text=${encodeURIComponent(text)}`, '_blank');
+    } else {
+      const subject = `[Support FidelityDZ] ${topic} — ${senderName || 'Demande'}`;
+      window.location.href = `mailto:${FIDELITY_CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text.replace(/\*/g, ''))}`;
+    }
     setOpen(false);
   };
 
   return (
     <div className="fixed bottom-5 right-5 z-50">
       {open ? (
-        <div className="bg-white text-slate-900 rounded-3xl w-[340px] sm:w-[380px] shadow-2xl border border-slate-200 overflow-hidden animate-fade-in">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="fdz-support-title"
+          className="bg-white text-slate-900 rounded-3xl w-[340px] sm:w-[380px] shadow-2xl border border-slate-200 overflow-hidden animate-fade-in"
+        >
           <div className="bg-slate-900 text-white p-4 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center font-black">
                 <HelpCircle className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="font-extrabold text-sm">Support & Assistance 7j/7</h3>
+                <h3 id="fdz-support-title" className="font-extrabold text-sm">Support & Assistance 7j/7</h3>
                 <p className="text-[11px] text-emerald-400">Réponse rapide par message filtré</p>
               </div>
             </div>
             <button
               type="button"
+              aria-label="Fermer le support"
               onClick={() => setOpen(false)}
               className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white"
             >
@@ -82,7 +106,7 @@ export default function SupportWidget({
             </button>
           </div>
 
-          <form onSubmit={handleSendWhatsApp} className="p-4 space-y-3 text-xs">
+          <form onSubmit={handleSendSupport} className="p-4 space-y-3 text-xs">
             <div>
               <label className="font-bold text-slate-700 block mb-1.5">1. Vous êtes :</label>
               <div className="grid grid-cols-3 gap-1.5">
@@ -126,8 +150,9 @@ export default function SupportWidget({
             </div>
 
             <div>
-              <label className="font-bold text-slate-700 block mb-1">2. Sujet de votre demande :</label>
-              <select aria-label="Champ de formulaire"
+              <label htmlFor="fdz-support-topic" className="font-bold text-slate-700 block mb-1">2. Sujet de votre demande :</label>
+              <select
+                id="fdz-support-topic"
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2 px-2.5 font-semibold text-slate-800 outline-none focus:border-emerald-500"
@@ -140,8 +165,9 @@ export default function SupportWidget({
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="font-bold text-slate-700 block mb-1">Nom / Enseigne *</label>
-                <input aria-label="Ex: Café El Bahdja"
+                <label htmlFor="fdz-support-name" className="font-bold text-slate-700 block mb-1">Nom / Enseigne *</label>
+                <input
+                  id="fdz-support-name"
                   type="text"
                   required
                   placeholder="Ex: Café El Bahdja"
@@ -151,8 +177,9 @@ export default function SupportWidget({
                 />
               </div>
               <div>
-                <label className="font-bold text-slate-700 block mb-1">Téléphone *</label>
-                <input aria-label="05 / 06 / 07..."
+                <label htmlFor="fdz-support-phone" className="font-bold text-slate-700 block mb-1">Téléphone *</label>
+                <input
+                  id="fdz-support-phone"
                   type="tel"
                   required
                   placeholder="05 / 06 / 07..."
@@ -164,8 +191,9 @@ export default function SupportWidget({
             </div>
 
             <div>
-              <label className="font-bold text-slate-700 block mb-1">Détails (optionnel) :</label>
-              <textarea aria-label="Expliquez brièvement votre besoin..."
+              <label htmlFor="fdz-support-details" className="font-bold text-slate-700 block mb-1">Détails (optionnel) :</label>
+              <textarea
+                id="fdz-support-details"
                 rows={2}
                 placeholder="Expliquez brièvement votre besoin..."
                 value={details}
@@ -179,7 +207,11 @@ export default function SupportWidget({
               className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold flex items-center justify-center gap-2 shadow-lg"
             >
               <Send className="w-4 h-4" />
-              <span>Envoyer au Support FidelityDZ</span>
+              <span>
+                {isAuthenticated && ownerWa
+                  ? 'Envoyer au Support WhatsApp Commerçant'
+                  : 'Envoyer ma demande par Email'}
+              </span>
             </button>
 
             <div className="pt-2 border-t border-slate-100 flex flex-col gap-1.5 text-[11px] text-slate-500">

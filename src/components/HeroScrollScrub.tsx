@@ -22,6 +22,11 @@ export default function HeroScrollScrub() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion) {
+      setPreloaderDone(true);
+      return;
+    }
     gsap.registerPlugin(ScrollTrigger);
 
     const container = containerRef.current;
@@ -33,7 +38,7 @@ export default function HeroScrollScrub() {
     // PHASE 2 : Lenis Smooth Scroll connecté à GSAP ScrollTrigger + gsap.ticker
     // =========================================================================
     const lenis = new Lenis({
-      duration: 1.15,
+      duration: 1.05,
       easing: (x: number) => Math.min(1, 1.001 - Math.pow(2, -10 * x)),
       smoothWheel: true,
     });
@@ -47,7 +52,7 @@ export default function HeroScrollScrub() {
     gsap.ticker.lagSmoothing(0);
 
     // =========================================================================
-    // PHASE 5 : Preloader rideau minimaliste FidelityDZ
+    // PHASE 5 : Preloader rideau ultra-rapide FidelityDZ (< 0.45s pour FCP 4G)
     // =========================================================================
     let preloaderTl: gsap.core.Timeline | null = null;
     if (preloader) {
@@ -60,20 +65,19 @@ export default function HeroScrollScrub() {
       preloaderTl
         .fromTo(
           preloader.querySelector('.fdy-preloader-brand'),
-          { opacity: 0, y: 18 },
-          { opacity: 1, y: 0, duration: 0.6, ease: 'power3.out' }
+          { opacity: 0, y: 10 },
+          { opacity: 1, y: 0, duration: 0.22, ease: 'power3.out' }
         )
         .fromTo(
           preloader.querySelector('.fdy-preloader-line'),
           { scaleX: 0 },
-          { scaleX: 1, duration: 0.55, ease: 'power2.inOut' },
-          '-=0.25'
+          { scaleX: 1, duration: 0.18, ease: 'power2.inOut' },
+          '-=0.1'
         )
         .to(preloader, {
           yPercent: -100,
-          duration: 0.8,
+          duration: 0.3,
           ease: 'power4.inOut',
-          delay: 0.1,
         });
     }
 
@@ -272,9 +276,10 @@ export default function HeroScrollScrub() {
         <video
           ref={videoRef}
           src="/hero.mp4"
+          poster="/og-image.png"
           muted
           playsInline
-          preload="auto"
+          preload="metadata"
           className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 ${
             hasRealVideo ? 'opacity-100' : 'opacity-0'
           }`}
@@ -298,7 +303,7 @@ export default function HeroScrollScrub() {
       {/* CONTENEUR SCROLLABLE (~300vh) PAR-DESSUS LA VIDÉO */}
       <div ref={containerRef} className="relative z-10 min-h-[300vh] w-full text-white">
         {/* PHASE 1 : Titre centré simple par-dessus la vidéo */}
-        <section className="h-screen flex flex-col items-center justify-center text-center px-6 pt-16 relative">
+        <section className="min-h-[100svh] flex flex-col items-center justify-center text-center px-4 sm:px-6 pt-28 sm:pt-24 pb-16 relative">
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-bold tracking-wider uppercase mb-6 backdrop-blur-md">
             <span>🇩🇿</span>
             <span>{isAr ? 'منصة بطاقات الولاء الأولى في الجزائر' : 'N°1 de la Fidélité Digitale en Algérie'}</span>
