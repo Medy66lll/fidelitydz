@@ -17,6 +17,32 @@ import {
 
 const cleanKey = (k?: string) => (k || '').replace(/^["'\s]+|["'\s]+$/g, '');
 
+function escapeTelegramHtml(val: unknown): string {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+async function sendTelegramNotification(htmlMessage: string): Promise<void> {
+  const token = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
+  const chatId = (process.env.TELEGRAM_CHAT_ID || '').trim();
+  if (!token || !chatId) return;
+  try {
+    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text: htmlMessage,
+        parse_mode: 'HTML',
+        disable_web_page_preview: true,
+      }),
+      signal: AbortSignal.timeout(4000),
+    });
+  } catch {}
+}
+
 // ============================================================================
 // RÈGLES 1, 5, 9, 15, 17 : CRYPTOGRAPHIE SERVEUR (SCRYPT + SESSIONS SIGNÉES HMAC)
 // ============================================================================
@@ -1914,6 +1940,19 @@ export async function POST(req: NextRequest) {
       if (freshToken) {
         setMerchantAuthCookie(resp, freshToken);
       }
+      if (!existingM) {
+        await sendTelegramNotification(
+          `🆕 <b>NOUVEAU COMMERÇANT INSCRIT</b>\n\n` +
+            `🏪 <b>Commerce :</b> ${escapeTelegramHtml(unpacked.business_name)}\n` +
+            `📂 <b>Catégorie :</b> ${escapeTelegramHtml(unpacked.category)}\n` +
+            `📍 <b>Wilaya :</b> ${escapeTelegramHtml(unpacked.wilaya)}\n` +
+            `🗺️ <b>Adresse :</b> ${escapeTelegramHtml(unpacked.address || 'Non renseignée')}\n` +
+            `📞 <b>Téléphone :</b> ${escapeTelegramHtml(unpacked.phone)}\n` +
+            `📧 <b>Email :</b> ${escapeTelegramHtml(unpacked.email || 'Non renseigné')}\n` +
+            `🔗 <b>Lien QR :</b> https://www.fidelitydz.com/join/${escapeTelegramHtml(unpacked.slug)}\n` +
+            `⏳ <b>Fin essai :</b> ${new Date(unpacked.subscription_ends_at).toLocaleDateString('fr-DZ')}`
+        );
+      }
       return resp;
     }
 
@@ -2186,6 +2225,15 @@ export async function POST(req: NextRequest) {
       });
       await sbUpsert('loyalty_transactions', welcomeTx, 'id');
 
+      await sendTelegramNotification(
+        `💳 <b>NOUVELLE CARTE CLIENT CRÉÉE</b>\n\n` +
+          `👤 <b>Client :</b> ${escapeTelegramHtml(name || 'Client')}\n` +
+          `📞 <b>Téléphone :</b> ${escapeTelegramHtml(cleanPhone)}\n` +
+          `🏪 <b>Commerce :</b> ${escapeTelegramHtml(merchant.business_name)} (${escapeTelegramHtml(merchant.wilaya)})\n` +
+          `🎁 <b>Bonus bienvenue :</b> ${escapeTelegramHtml(program.welcome_bonus || 1)} ${program.program_type === 'POINTS' ? 'pts' : 'tampon(s)'}\n` +
+          `🔗 <b>Carte :</b> https://www.fidelitydz.com/card/${escapeTelegramHtml(newCard.qr_token)}`
+      );
+
       return NextResponse.json({
         success: true,
         isNew: true,
@@ -2313,6 +2361,15 @@ export async function POST(req: NextRequest) {
       const isAdminCaller = Boolean(session?.user?.isAdmin);
       const dbPay = packPaymentForDb({ ...payment, merchant_id: targetMerchantId }, isAdminCaller);
       const payRes = await sbUpsert('subscription_payments', dbPay, 'id');
+      if (payRes.ok && !isAdminCaller) {
+        await sendTelegramNotification(
+          `💰 <b>NOUVEAU REÇU DE PAIEMENT SOUMIS</b>\n\n` +
+            `🏪 <b>Merchant ID :</b> ${escapeTelegramHtml(targetMerchantId)}\n` +
+            `🏦 <b>Méthode :</b> ${escapeTelegramHtml(payment.payment_method)}\n` +
+            `🔢 <b>Référence :</b> ${escapeTelegramHtml(payment.transaction_reference || 'N/A')}\n` +
+            `💵 <b>Montant :</b> ${escapeTelegramHtml(payment.amount_dzd || 3900)} DZD`
+        );
+      }
       return NextResponse.json({
         success: payRes.ok,
         payment: unpackPaymentFromDb(Array.isArray(payRes.data) && payRes.data[0] ? payRes.data[0] : dbPay),
