@@ -300,10 +300,10 @@ export default function HeroScrollScrub() {
         />
       </div>
 
-      {/* CONTENEUR SCROLLABLE (~300vh) PAR-DESSUS LA VIDÉO */}
-      <div ref={containerRef} className="relative z-10 min-h-[300vh] w-full text-white">
+      {/* CONTENEUR SCROLLABLE (~340vh) PAR-DESSUS LA VIDÉO */}
+      <div ref={containerRef} className="relative z-10 min-h-[340vh] w-full text-white">
         {/* PHASE 1 : Titre centré simple par-dessus la vidéo */}
-        <section className="min-h-[100svh] flex flex-col items-center justify-center text-center px-4 sm:px-6 pt-28 sm:pt-24 pb-16 relative">
+        <section className="min-h-[100svh] flex flex-col items-center justify-center text-center px-4 sm:px-6 pt-32 sm:pt-28 pb-20 relative">
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-bold tracking-wider uppercase mb-6 backdrop-blur-md">
             <span>🇩🇿</span>
             <span>{isAr ? 'منصة بطاقات الولاء الأولى في الجزائر' : 'N°1 de la Fidélité Digitale en Algérie'}</span>
@@ -357,7 +357,7 @@ export default function HeroScrollScrub() {
         {sections.map((sec, idx) => (
           <section
             key={idx}
-            className="min-h-[72vh] flex items-center px-6 sm:px-12 lg:px-24 py-16"
+            className="min-h-[85vh] flex items-center px-6 sm:px-12 lg:px-24 py-24"
           >
             <article className="fdy-reveal-block relative max-w-xl p-6 sm:p-10 isolate">
               {/* Scrim radial dégradé-vers-transparent derrière le bloc (jamais de boîte opaque à bord net) */}

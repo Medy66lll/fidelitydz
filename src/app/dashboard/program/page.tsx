@@ -517,21 +517,6 @@ export default function LoyaltyStudioPage() {
                 className="w-full bg-slate-50 border border-slate-200 focus:border-emerald-500 focus:bg-white rounded-xl py-2.5 px-3.5 text-sm outline-none transition-all"
               />
             </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 block font-arabic text-right">
-                {t('reward_name_ar')}
-              </label>
-              <input
-                aria-label="Titre de la récompense en arabe"
-                type="text"
-                dir="rtl"
-                required
-                value={rewardTitleAr}
-                onChange={(e) => setRewardTitleAr(e.target.value)}
-                placeholder="مثال: القهوة العاشرة مجاناً"
-                className="w-full bg-slate-50 border border-slate-200 focus:border-emerald-500 focus:bg-white rounded-xl py-2.5 px-3.5 text-sm font-arabic outline-none transition-all"
-              />
-            </div>
           </div>
 
           {/* Welcome Bonus */}
