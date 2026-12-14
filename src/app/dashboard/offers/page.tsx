@@ -99,8 +99,15 @@ export default function OffersPage() {
   };
 
   const handleDeleteOffer = (offerId: string) => {
-    if (!confirm(isAr ? 'هل أنت متأكد من حذف هذا العرض؟' : 'Supprimer définitivement cette offre ?')) return;
-    db.deleteOffer(offerId);
+    if (
+      !confirm(
+        isAr
+          ? 'هل تريد نقل هذا العرض إلى سلة المحذوفات؟ يمكنك استعادته لاحقاً.'
+          : 'Déplacer cette offre dans la corbeille ? Vous pourrez la restaurer à tout moment.'
+      )
+    )
+      return;
+    db.deleteOffer(offerId, false);
     if (currentMerchant) setOffers(db.getOffers(currentMerchant.id));
   };
 
@@ -329,6 +336,54 @@ export default function OffersPage() {
           </div>
         ))}
       </div>
+
+      {currentMerchant && db.getDeletedOffers(currentMerchant.id).length > 0 && (
+        <div className="rounded-3xl border border-amber-200 bg-amber-50/40 p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-extrabold text-amber-900 flex items-center gap-2">
+              <Trash2 className="w-4 h-4 text-amber-600" />
+              <span>Corbeille — Offres supprimées ({db.getDeletedOffers(currentMerchant.id).length})</span>
+            </h3>
+            <span className="text-[11px] font-semibold text-amber-700">Restaurables à tout moment</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {db.getDeletedOffers(currentMerchant.id).map((offer) => (
+              <div
+                key={offer.id}
+                className="rounded-2xl bg-white border border-amber-200 p-3.5 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-slate-900 truncate">{offer.title_fr}</div>
+                  <div className="text-xs text-slate-500 truncate">{offer.description_fr}</div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await db.restoreRecord('personalized_offers', offer.id);
+                      if (ok && currentMerchant) setOffers(db.getOffers(currentMerchant.id));
+                    }}
+                    className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                  >
+                    Restaurer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!confirm(`Purger définitivement l'offre "${offer.title_fr}" ?`)) return;
+                      db.deleteOffer(offer.id, true);
+                      if (currentMerchant) setOffers(db.getOffers(currentMerchant.id));
+                    }}
+                    className="px-2.5 py-1.5 rounded-xl bg-red-100 hover:bg-red-200 text-red-700 text-xs font-bold"
+                  >
+                    Purger
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {showCreateModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-3">

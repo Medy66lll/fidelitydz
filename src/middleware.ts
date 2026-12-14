@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 function getCspHeader(): string {
   const isProd = process.env.NODE_ENV === 'production';
   const scriptSrc = isProd ? "'self' 'unsafe-inline'" : "'self' 'unsafe-inline' 'unsafe-eval'";
-  return `default-src 'self'; script-src ${scriptSrc}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests;`;
+  return `default-src 'self'; script-src ${scriptSrc}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://pay.chargily.net; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests;`;
 }
 
 function isTrustedOrigin(req: NextRequest, originHeader: string | null): boolean {
@@ -33,8 +33,8 @@ function isTrustedOrigin(req: NextRequest, originHeader: string | null): boolean
 export function middleware(req: NextRequest) {
   const { pathname, search, searchParams } = req.nextUrl;
 
-  // Règle 23 : Bloquer l'accès public à tout fichier sensible (.env, .git, .sql, .bak, .pem, /supabase)
-  if (/^\/(\.env|\.git|\.vscode|supabase(\/|$)|.*\.(sql|bak|pem|key|dump|log|sh|zip)$)/i.test(pathname)) {
+  // Règle 23 : Bloquer l'accès public à tout fichier sensible (.env, .git, .sql, .bak, .pem, .map, /supabase)
+  if (/^\/(\.env|\.git|\.vscode|supabase(\/|$)|.*\.(sql|bak|pem|key|dump|log|sh|zip|map)$)/i.test(pathname)) {
     return new NextResponse('Not Found', { status: 404 });
   }
 
@@ -68,17 +68,39 @@ export function middleware(req: NextRequest) {
       preflight.headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
       preflight.headers.set(
         'Access-Control-Allow-Headers',
-        'Content-Type, x-admin-token, x-merchant-token, x-merchant-id, x-device-id'
+        'Content-Type, x-requested-with, x-admin-token, x-merchant-token, x-merchant-id, x-device-id'
       );
       preflight.headers.set('Access-Control-Max-Age', '86400');
       return preflight;
     }
 
-    if (isMutating && origin && !isTrustedOrigin(req, origin)) {
-      return NextResponse.json(
-        { success: false, error: 'Requête cross-origin refusée (Protection CSRF / CORS).' },
-        { status: 403 }
-      );
+    if (isMutating) {
+      const referer = req.headers.get('referer');
+      const secFetchSite = (req.headers.get('sec-fetch-site') || '').toLowerCase();
+      if (secFetchSite === 'cross-site') {
+        return NextResponse.json(
+          { success: false, error: 'Requête cross-site refusée (Protection CSRF).' },
+          { status: 403 }
+        );
+      }
+      if (origin && !isTrustedOrigin(req, origin)) {
+        return NextResponse.json(
+          { success: false, error: 'Requête cross-origin refusée (Protection CSRF / CORS).' },
+          { status: 403 }
+        );
+      }
+      if (!origin && referer && !isTrustedOrigin(req, referer)) {
+        return NextResponse.json(
+          { success: false, error: 'Referer non autorisé (Protection CSRF).' },
+          { status: 403 }
+        );
+      }
+      if (process.env.NODE_ENV === 'production' && !origin && !referer) {
+        return NextResponse.json(
+          { success: false, error: 'En-tête Origin requis sur les mutations (Protection CSRF).' },
+          { status: 403 }
+        );
+      }
     }
   }
 

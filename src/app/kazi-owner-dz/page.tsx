@@ -7,6 +7,7 @@ import { db, defaultPlatformSettings } from '@/lib/db';
 import { generateInvoicePdf } from '@/lib/invoicePdf';
 import { SubscriptionPayment, Merchant } from '@/lib/types';
 import LanguageToggle from '@/components/LanguageToggle';
+import EnvBanner from '@/components/EnvBanner';
 import confetti from 'canvas-confetti';
 import {
   ShieldCheck,
@@ -38,6 +39,15 @@ export default function SuperAdminPage() {
 
   const [payments, setPayments] = useState<SubscriptionPayment[]>([]);
   const [merchants, setMerchants] = useState<Merchant[]>([]);
+  const [deletedMerchants, setDeletedMerchants] = useState<Merchant[]>([]);
+  const [deleteModal, setDeleteModal] = useState<{
+    merchant: Merchant;
+    permanent: boolean;
+    impact: { total: number; counts: Record<string, number> } | null;
+    confirmText: string;
+    loading: boolean;
+    error: string;
+  } | null>(null);
   const [ownerWaInput, setOwnerWaInput] = useState('0550000000');
   const [ownerIgInput, setOwnerIgInput] = useState('https://www.instagram.com/fidelity.dz');
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
@@ -60,6 +70,7 @@ export default function SuperAdminPage() {
     setCustomUrlInput(db.getCustomSupabaseUrl() || details.supabase_url || 'https://votre-projet.supabase.co');
     setPayments([...db.getPayments()]);
     setMerchants([...db.getMerchants()]);
+    setDeletedMerchants([...db.getDeletedMerchants()]);
     setOwnerWaInput(db.getOwnerWhatsapp());
     setOwnerIgInput(db.getOwnerInstagram());
     setLoadingSync(false);
@@ -255,9 +266,10 @@ CREATE POLICY "subscription_payments_all" ON subscription_payments FOR ALL USING
     try {
       const res = await fetch('/api/db', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
-          'X-Requested-With': 'XMLHttpRequest',
+          'x-requested-with': 'FidelityDZ',
         },
         body: JSON.stringify({
           action: 'login_admin',
@@ -266,11 +278,10 @@ CREATE POLICY "subscription_payments_all" ON subscription_payments FOR ALL USING
         }),
       });
       const data = await res.json();
-      if (res.ok && data.success && data.admin_token) {
+      if (res.ok && data.success) {
         const oneHourMs = 60 * 60 * 1000; // 1h max pour l'Admin (Règle 7)
         sessionStorage.setItem('fidelitydz_ui_owner_mode', 'true');
         sessionStorage.setItem('fidelitydz_ui_owner_ttl', String(Date.now() + oneHourMs));
-        sessionStorage.setItem('fidelitydz_owner_hmac', String(data.admin_token));
         setAdminAuthenticated(true);
         loadData();
         return;
@@ -368,16 +379,54 @@ CREATE POLICY "subscription_payments_all" ON subscription_payments FOR ALL USING
     setTimeout(() => setActionSuccess(null), 3500);
   };
 
-  const handleDeleteMerchant = async (merchant: Merchant) => {
-    const ok = window.confirm(
-      `Voulez-vous vraiment supprimer définitivement le commerce "${merchant.business_name}" (${merchant.phone}) ?\n\nAttention : Cette action efface immédiatement ce commerce ainsi que toutes ses cartes clients et offres sur Supabase.`
+  const handleDeleteMerchant = async (merchant: Merchant, permanent = false) => {
+    setDeleteModal({
+      merchant,
+      permanent,
+      impact: null,
+      confirmText: '',
+      loading: true,
+      error: '',
+    });
+    const impactRes = await db.previewDeleteImpact('merchant', merchant.id);
+    setDeleteModal((prev) =>
+      prev
+        ? {
+            ...prev,
+            impact: impactRes?.success ? { total: impactRes.total, counts: impactRes.counts || {} } : null,
+            loading: false,
+          }
+        : null
     );
-    if (!ok) return;
+  };
 
-    await db.deleteMerchant(merchant.id);
-    setTimeout(() => loadData(), 500);
-    setActionSuccess(`Commerce "${merchant.business_name}" supprimé définitivement de Supabase.`);
-    setTimeout(() => setActionSuccess(null), 3500);
+  const handleConfirmDeleteMerchant = async () => {
+    if (!deleteModal) return;
+    setDeleteModal((prev) => (prev ? { ...prev, loading: true, error: '' } : null));
+    const res = await db.deleteMerchant(deleteModal.merchant.id, deleteModal.confirmText.trim(), deleteModal.permanent);
+    if (!res.success) {
+      setDeleteModal((prev) => (prev ? { ...prev, loading: false, error: res.error || 'Confirmation invalide.' } : null));
+      return;
+    }
+    const name = deleteModal.merchant.business_name;
+    const isPerm = deleteModal.permanent;
+    setDeleteModal(null);
+    await loadData();
+    setActionSuccess(
+      isPerm
+        ? `Commerce "${name}" purgé définitivement de la base.`
+        : `Commerce "${name}" déplacé dans la corbeille (restaurable).`
+    );
+    setTimeout(() => setActionSuccess(null), 4000);
+  };
+
+  const handleRestoreMerchant = async (merchant: Merchant) => {
+    const ok = await db.restoreRecord('merchants', merchant.id);
+    if (ok) {
+      await loadData();
+      setActionSuccess(`Commerce "${merchant.business_name}" restauré depuis la corbeille.`);
+      setTimeout(() => setActionSuccess(null), 3500);
+    }
   };
 
   const formatWhatsAppPhone = (phone: string) => {
@@ -389,7 +438,9 @@ CREATE POLICY "subscription_payments_all" ON subscription_payments FOR ALL USING
 
   if (!adminAuthenticated) {
     return (
-      <div className="min-h-screen bg-slate-950 text-white flex flex-col justify-between p-4">
+      <div className="min-h-screen bg-slate-950 text-white flex flex-col justify-between">
+        <EnvBanner />
+        <div className="flex-1 flex flex-col justify-between p-4">
         <header className="max-w-7xl mx-auto w-full py-4 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2 text-slate-300 hover:text-white text-xs font-bold">
             <ArrowLeft className="w-4 h-4" />
@@ -469,6 +520,7 @@ CREATE POLICY "subscription_payments_all" ON subscription_payments FOR ALL USING
         <footer className="text-center py-4 text-xs text-slate-600">
           FidelityDZ • Console Propriétaire Sécurisée
         </footer>
+        </div>
       </div>
     );
   }
@@ -537,6 +589,96 @@ CREATE POLICY "subscription_payments_all" ON subscription_payments FOR ALL USING
                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl"
               >
                 Fermer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Environment Safety Banner */}
+      <EnvBanner />
+
+      {/* Typed Confirmation Delete Modal */}
+      {deleteModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 border border-red-200">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2 text-red-700 font-extrabold text-base">
+                <AlertTriangle className="w-5 h-5 shrink-0" />
+                <span>
+                  {deleteModal.permanent ? 'Purge Définitive (Irréversible)' : 'Déplacer dans la Corbeille'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeleteModal(null)}
+                className="p-1 rounded-lg hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="text-xs text-slate-700 space-y-2">
+              <p>
+                Commerce ciblé : <b>{deleteModal.merchant.business_name}</b> (<code>{deleteModal.merchant.slug}</code>)
+              </p>
+              {deleteModal.impact ? (
+                <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-[11px] text-red-900 space-y-1">
+                  <div className="font-bold">Impact exact ({deleteModal.impact.total} enregistrements) :</div>
+                  <div>
+                    • {deleteModal.impact.counts.cards ?? 0} cartes clients • {deleteModal.impact.counts.transactions ?? 0} transactions
+                  </div>
+                  <div>
+                    • {deleteModal.impact.counts.offers ?? 0} offres • {deleteModal.impact.counts.payments ?? 0} paiements • {deleteModal.impact.counts.programs ?? 0} programme(s)
+                  </div>
+                </div>
+              ) : (
+                <p className="text-slate-400">Calcul de l&apos;impact en cours...</p>
+              )}
+              <p className="font-semibold text-slate-800 pt-1">
+                Tapez exactement{' '}
+                <code className="bg-slate-100 px-1.5 py-0.5 rounded text-red-700">
+                  {deleteModal.permanent ? `DELETE ${deleteModal.merchant.slug}` : deleteModal.merchant.slug}
+                </code>{' '}
+                pour confirmer :
+              </p>
+              <input
+                type="text"
+                value={deleteModal.confirmText}
+                onChange={(e) =>
+                  setDeleteModal((prev) => (prev ? { ...prev, confirmText: e.target.value, error: '' } : null))
+                }
+                placeholder={deleteModal.permanent ? `DELETE ${deleteModal.merchant.slug}` : deleteModal.merchant.slug}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-red-500"
+              />
+              {deleteModal.error && <p className="text-red-600 font-semibold">{deleteModal.error}</p>}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteModal(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={
+                  deleteModal.loading ||
+                  deleteModal.confirmText.trim().toLowerCase() !==
+                    (deleteModal.permanent
+                      ? `delete ${deleteModal.merchant.slug.toLowerCase()}`
+                      : deleteModal.merchant.slug.toLowerCase())
+                }
+                onClick={handleConfirmDeleteMerchant}
+                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-40 text-white font-bold text-xs"
+              >
+                {deleteModal.loading
+                  ? 'Traitement...'
+                  : deleteModal.permanent
+                  ? 'Purger définitivement'
+                  : 'Mettre en corbeille'}
               </button>
             </div>
           </div>
@@ -1200,6 +1342,52 @@ CREATE POLICY "subscription_payments_all" ON subscription_payments FOR ALL USING
             </div>
           )}
         </section>
+
+        {/* Corbeille / Trash Folder (Soft-Deleted Merchants) */}
+        {deletedMerchants.length > 0 && (
+          <section className="bg-white rounded-3xl border border-amber-200 p-6 shadow-sm space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-extrabold text-amber-900 flex items-center gap-2">
+                <Trash2 className="w-4 h-4 text-amber-600" />
+                Corbeille — Commerces supprimés ({deletedMerchants.length})
+              </h2>
+              <span className="text-[11px] text-amber-700 font-semibold">
+                Restaurables en 1 clic • Purge définitive protégée par double confirmation
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {deletedMerchants.map((m) => (
+                <div
+                  key={m.id}
+                  className="rounded-2xl border border-amber-200 bg-amber-50/40 p-4 flex flex-col justify-between gap-3"
+                >
+                  <div>
+                    <div className="font-bold text-slate-900 text-sm">{m.business_name}</div>
+                    <div className="text-xs text-slate-500">
+                      {m.slug} • {m.phone}
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleRestoreMerchant(m)}
+                      className="flex-1 py-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs"
+                    >
+                      Restaurer
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteMerchant(m, true)}
+                      className="py-1.5 px-3 rounded-xl bg-red-100 hover:bg-red-200 text-red-700 font-bold text-xs"
+                    >
+                      Purger
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
       </main>
     </div>
   );

@@ -70,7 +70,13 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  const initials = (businessName || 'FD').slice(0, 2).toUpperCase();
+  const rawInitials = (businessName || 'FD').replace(/[^a-zA-Z0-9\u0600-\u06FF]/g, '').slice(0, 2).toUpperCase() || 'FD';
+  const initials = rawInitials
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
     <rect width="512" height="512" rx="110" fill="#0F172A"/>
     <rect x="24" y="24" width="464" height="464" rx="90" fill="none" stroke="#10B981" stroke-width="16"/>

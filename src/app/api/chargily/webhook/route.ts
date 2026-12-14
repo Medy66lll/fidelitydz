@@ -2,12 +2,11 @@ import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { consumeTokenBucket, isSafeUuid, logSecurityEvent } from '@/lib/validation';
 
-// Cache anti-rejeu en mémoire pour éviter le double-traitement d'un même webhook (TTL 24 heures)
+// Cache anti-rejeu en mémoire + persistance Supabase (processed_webhooks)
 const processedWebhooks = new Map<string, number>();
 
-function isReplayOrRecord(id: string): boolean {
+async function isReplayOrRecordPersistent(id: string, merchantId: string, amountDzd: number): Promise<boolean> {
   const now = Date.now();
-  // Nettoyage des entrées âgées de plus de 24h
   for (const [key, timestamp] of processedWebhooks.entries()) {
     if (now - timestamp > 24 * 3600 * 1000) {
       processedWebhooks.delete(key);
@@ -16,6 +15,45 @@ function isReplayOrRecord(id: string): boolean {
   if (processedWebhooks.has(id)) {
     return true;
   }
+
+  const sbUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || '').replace(/\/+$/, '');
+  const sbKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  if (sbUrl && sbKey && sbKey !== 'CHANGE_ME') {
+    try {
+      const checkRes = await fetch(
+        `${sbUrl}/rest/v1/processed_webhooks?webhook_id=eq.${encodeURIComponent(id)}&select=webhook_id&limit=1`,
+        {
+          headers: { apikey: sbKey, Authorization: `Bearer ${sbKey}` },
+          cache: 'no-store',
+          signal: AbortSignal.timeout(4000),
+        }
+      );
+      if (checkRes.ok) {
+        const rows = await checkRes.json();
+        if (Array.isArray(rows) && rows.length > 0) {
+          processedWebhooks.set(id, now);
+          return true;
+        }
+        await fetch(`${sbUrl}/rest/v1/processed_webhooks`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            apikey: sbKey,
+            Authorization: `Bearer ${sbKey}`,
+            Prefer: 'resolution=ignore-duplicates',
+          },
+          body: JSON.stringify({
+            webhook_id: id,
+            provider: 'chargily',
+            merchant_id: merchantId,
+            amount_dzd: amountDzd,
+          }),
+          signal: AbortSignal.timeout(4000),
+        });
+      }
+    } catch {}
+  }
+
   processedWebhooks.set(id, now);
   return false;
 }
@@ -90,8 +128,8 @@ export async function POST(req: NextRequest) {
 
       const checkoutId = String(checkoutData.id || `chk_${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, '');
 
-      // Protection anti-rejeu (Replay attack prevention)
-      if (isReplayOrRecord(checkoutId)) {
+      // Protection anti-rejeu persistante (Replay attack prevention)
+      if (await isReplayOrRecordPersistent(checkoutId, merchantId, paidAmount)) {
         return NextResponse.json({
           success: true,
           message: 'Paiement déjà pris en compte (anti-rejeu).',

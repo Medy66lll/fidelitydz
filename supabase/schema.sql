@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS merchants (
   longitude DOUBLE PRECISION,
   phone TEXT NOT NULL,
   email TEXT DEFAULT '',
-  password TEXT NOT NULL DEFAULT '123456',
+  password TEXT NOT NULL,
   logo_url TEXT DEFAULT '',
   social_instagram TEXT DEFAULT '',
   social_facebook TEXT DEFAULT '',

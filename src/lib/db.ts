@@ -128,37 +128,23 @@ function enqueueOfflineAction(payload: Record<string, unknown>): void {
 async function postApiDb(payload: Record<string, unknown>, skipQueueOnFail = false): Promise<any> {
   if (typeof window === 'undefined') return null;
   try {
-    const ownerHmacToken = sessionStorage.getItem('fidelitydz_owner_hmac') || '';
-    const merchantHmacToken =
-      localStorage.getItem('fidelitydz_merchant_hmac') ||
-      sessionStorage.getItem('fidelitydz_merchant_hmac') ||
-      '';
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (ownerHmacToken) {
-      headers['x-admin-token'] = ownerHmacToken;
-    }
-    if (merchantHmacToken) {
-      headers['x-merchant-token'] = merchantHmacToken;
-    }
-    const bodyPayload: Record<string, unknown> = { ...payload };
-    if (ownerHmacToken) bodyPayload.admin_token = ownerHmacToken;
-    if (merchantHmacToken) bodyPayload.merchant_token = merchantHmacToken;
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'x-requested-with': 'FidelityDZ',
+    };
 
     const res = await fetch('/api/db', {
       method: 'POST',
+      credentials: 'same-origin',
       headers,
-      body: JSON.stringify(bodyPayload),
+      body: JSON.stringify(payload),
       cache: 'no-store',
     });
     if (!res.ok && res.status >= 500 && !skipQueueOnFail && payload.action === 'save_card') {
       enqueueOfflineAction(payload);
       return null;
     }
-    const json = await res.json();
-    if (json && typeof json.merchant_token === 'string' && json.merchant_token.length > 10) {
-      localStorage.setItem('fidelitydz_merchant_hmac', json.merchant_token);
-    }
-    return json;
+    return await res.json();
   } catch {
     if (!skipQueueOnFail && payload.action === 'save_card') {
       enqueueOfflineAction(payload);
@@ -345,28 +331,16 @@ class FidelityDatabase {
       }
 
       const activeStoreId = localStorage.getItem('fidelitydz_current_store_id') || '';
-      const merchantHmacToken = localStorage.getItem('fidelitydz_merchant_hmac') || '';
       const deviceId = this.getDeviceId();
-      const ownerViewMode = sessionStorage.getItem('fidelitydz_ui_owner_mode') === 'true';
-      const ownerViewTtl = Number(sessionStorage.getItem('fidelitydz_ui_owner_ttl') || '0');
-      const ownerHmacToken = sessionStorage.getItem('fidelitydz_owner_hmac') || '';
-      const isOwnerView =
-        ownerViewMode && Boolean(ownerHmacToken) && (ownerViewTtl === 0 || Date.now() < ownerViewTtl);
 
       const headers: Record<string, string> = {};
       if (activeStoreId) {
         headers['x-merchant-id'] = activeStoreId;
       }
-      if (merchantHmacToken) {
-        headers['x-merchant-token'] = merchantHmacToken;
-      }
       if (deviceId) {
         headers['x-device-id'] = deviceId;
       }
-      if (isOwnerView && ownerHmacToken) {
-        headers['x-admin-token'] = ownerHmacToken;
-      }
-      const res = await fetch('/api/db?type=init', { headers, cache: 'no-store' });
+      const res = await fetch('/api/db?type=init', { headers, credentials: 'same-origin', cache: 'no-store' });
       if (!res.ok) {
         this.setStorage('last_sync_details', {
           connected: false,
@@ -399,6 +373,8 @@ class FidelityDatabase {
       const remoteMerchants: Merchant[] = Array.isArray(data.merchants) ? data.merchants : [];
       const cleanRemoteMerchants = remoteMerchants.filter((m) => !DEMO_SLUGS.has(m.slug));
       this.setStorage('merchants', cleanRemoteMerchants);
+      this.setStorage('deleted_merchants', Array.isArray(data.deleted_merchants) ? data.deleted_merchants : []);
+      this.setStorage('deleted_offers', Array.isArray(data.deleted_offers) ? data.deleted_offers : []);
 
       if (Array.isArray(data.programs)) {
         const localProgs = this.getStorage('programs', initialPrograms);
@@ -655,35 +631,50 @@ class FidelityDatabase {
     return res || { success: false, error: 'Erreur réseau lors de la diffusion.' };
   }
 
-  async deleteMerchant(merchantId: string): Promise<boolean> {
+  getDeletedMerchants(): Merchant[] {
+    return this.getStorage<Merchant[]>('deleted_merchants', []);
+  }
+
+  getDeletedOffers(merchantId?: string): PersonalizedOffer[] {
+    const all = this.getStorage<PersonalizedOffer[]>('deleted_offers', []);
+    if (!merchantId) return all;
     const mUuid = toValidUuid(merchantId);
-    const merchants = this.getMerchants().filter((m) => m.id !== merchantId && m.id !== mUuid);
-    this.setStorage('merchants', merchants);
+    return all.filter((o) => o.merchant_id === merchantId || o.merchant_id === mUuid);
+  }
 
-    const programs = this.getStorage('programs', initialPrograms).filter(
-      (p: any) => p.merchant_id !== merchantId && p.merchant_id !== mUuid
-    );
-    this.setStorage('programs', programs);
+  async previewDeleteImpact(targetType: 'merchant' | 'offer', id: string): Promise<any> {
+    return await postApiDb({
+      action: 'preview_delete_impact',
+      target_type: targetType,
+      id: toValidUuid(id),
+    });
+  }
 
-    const cards = this.getStorage('customer_cards', initialCustomerCards).filter(
-      (c: any) => c.merchant_id !== merchantId && c.merchant_id !== mUuid
-    );
-    this.setStorage('customer_cards', cards);
-    this.setStorage('cards', cards);
+  async restoreRecord(table: 'merchants' | 'personalized_offers', id: string): Promise<boolean> {
+    const res = await postApiDb({
+      action: 'restore_record',
+      table,
+      id: toValidUuid(id),
+    });
+    if (res?.success) {
+      await this.syncFromSupabase();
+    }
+    return Boolean(res?.success);
+  }
 
-    const offers = this.getStorage('offers', initialOffers).filter(
-      (o: any) => o.merchant_id !== merchantId && o.merchant_id !== mUuid
-    );
-    this.setStorage('offers', offers);
-
-    const payments = this.getStorage('payments', initialPayments).filter(
-      (p: any) => p.merchant_id !== merchantId && p.merchant_id !== mUuid
-    );
-    this.setStorage('payments', payments);
-
-    const res = await postApiDb({ action: 'delete_merchant', merchant_id: mUuid });
-    await this.syncFromSupabase();
-    return res?.success ?? true;
+  async deleteMerchant(merchantId: string, confirmText: string, permanent = false): Promise<{ success: boolean; error?: string }> {
+    const mUuid = toValidUuid(merchantId);
+    const res = await postApiDb({
+      action: 'delete_merchant',
+      merchant_id: mUuid,
+      confirm_text: confirmText,
+      permanent,
+    });
+    if (res?.success) {
+      await this.syncFromSupabase();
+      return { success: true };
+    }
+    return { success: false, error: res?.error || 'Impossible de supprimer ce commerce.' };
   }
 
   getProgramByMerchantId(merchantId: string): LoyaltyProgram {
@@ -1165,11 +1156,11 @@ class FidelityDatabase {
     this.updateOfferAsync(offer);
   }
 
-  deleteOffer(offerId: string): void {
+  deleteOffer(offerId: string, permanent = false): void {
     const id = toValidUuid(offerId);
     const all = this.getOffers().filter((o) => o.id !== offerId && o.id !== id);
     this.setStorage('offers', all);
-    postApiDb({ action: 'delete_offer', offer_id: id });
+    void postApiDb({ action: 'delete_offer', offer_id: id, permanent }).then(() => this.syncFromSupabase());
   }
 
   getOffersForCard(card: CustomerCard): PersonalizedOffer[] {

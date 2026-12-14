@@ -62,7 +62,13 @@ function getOwnerHmacSecret(): string {
     process.env.ADMIN_SECRET_PASSWORD ||
     process.env.OWNER_PIN ||
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    getRuntimeEphemeralSecret();
+    '';
+  if (!base || base === 'CHANGE_ME' || base === 'CHANGE_ME_STRONG_RANDOM_SECRET') {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('SESSION_HMAC_SECRET manquant en production.');
+    }
+    return `fidelitydz_owner_vault_secret_v83_${getRuntimeEphemeralSecret()}`;
+  }
   return `fidelitydz_owner_vault_secret_v83_${base}`;
 }
 
@@ -73,7 +79,13 @@ function getMerchantHmacSecret(): string {
     process.env.ADMIN_SECRET_PASSWORD ||
     process.env.OWNER_PIN ||
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    getRuntimeEphemeralSecret();
+    '';
+  if (!base || base === 'CHANGE_ME' || base === 'CHANGE_ME_STRONG_RANDOM_SECRET') {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('SESSION_HMAC_SECRET manquant en production.');
+    }
+    return `fidelitydz_session_hmac_v83_${getRuntimeEphemeralSecret()}`;
+  }
   return `fidelitydz_session_hmac_v83_${base}`;
 }
 
@@ -242,10 +254,16 @@ function getProjectRefFromKey(key: string): string | null {
 
 function getCandidateKeys(): string[] {
   const kService = cleanKey(process.env.SUPABASE_SERVICE_ROLE_KEY);
+  const kServiceAlt = cleanKey(process.env.SUPABASE_SERVICE_KEY);
   const kAnon = cleanKey(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
   const kAnon2 = cleanKey(process.env.SUPABASE_ANON_KEY);
   const kKey = cleanKey(process.env.SUPABASE_KEY);
-  const list = [kService, kAnon, kAnon2, kKey].filter((k) => k.length > 15 && k !== 'CHANGE_ME');
+  // Règle 2 : En production, exiger strictement la clé SERVICE_ROLE côté serveur (zéro fallback anon)
+  const rawList =
+    process.env.NODE_ENV === 'production'
+      ? [kService, kServiceAlt]
+      : [kService, kServiceAlt, kAnon, kAnon2, kKey];
+  const list = rawList.filter((k) => k.length > 15 && k !== 'CHANGE_ME');
   list.sort((a, b) => {
     const aJwt = a.startsWith('eyJ') ? 0 : 1;
     const bJwt = b.startsWith('eyJ') ? 0 : 1;
@@ -388,8 +406,8 @@ function stripSensitiveMerchantFields(m: any) {
 
 function packMerchantForDb(m: any) {
   // Règle 5 : Le mot de passe et le PIN caissier sont TOUJOURS hachés avec scrypt avant sauvegarde en DB
-  const rawPass = String(m.password || '123456').trim();
-  const pass = hashSecretScrypt(rawPass);
+  const rawPass = String(m.password || '').trim();
+  const pass = rawPass ? hashSecretScrypt(rawPass) : '';
 
   const rawCpin = String(m.cashier_pin ?? '').trim();
   const hashedCpin = rawCpin && rawCpin !== '••••' ? hashSecretScrypt(rawCpin) : '';
@@ -467,7 +485,7 @@ function packMerchantForDb(m: any) {
 
 function unpackMerchantFromDb(row: any) {
   if (!row) return null;
-  let password = row.password || '123456';
+  let password = row.password || '';
   let email = row.email || '';
   let address = row.address || '';
   let logo_url = row.logo_url || '';
@@ -906,16 +924,13 @@ interface VerifiedSession {
   };
 }
 
-// Règles 1 & 9 : Authentification serveur par jetons signés HMAC uniquement (zéro confiance dans un ID non signé)
+// Règles 1, 9 & 15 : Authentification serveur par cookies HttpOnly signés HMAC uniquement
 async function getServerSession(
-  req: NextRequest,
-  bodyAdminToken?: string,
-  bodyMerchantToken?: string
+  req: NextRequest
 ): Promise<VerifiedSession | null> {
   const cookieAdminToken = req.cookies.get('fidelitydz_admin_session')?.value || '';
-  const headerAdminToken = req.headers.get('x-admin-token') || bodyAdminToken || '';
 
-  if (verifyOwnerAdminToken(cookieAdminToken) || verifyOwnerAdminToken(headerAdminToken)) {
+  if (verifyOwnerAdminToken(cookieAdminToken)) {
     return {
       user: {
         id: 'admin',
@@ -926,10 +941,7 @@ async function getServerSession(
   }
 
   const cookieMerchantToken = req.cookies.get('fidelitydz_session')?.value || '';
-  const headerMerchantToken = req.headers.get('x-merchant-token') || bodyMerchantToken || '';
-
-  const verifiedMerchant =
-    verifyMerchantSessionToken(cookieMerchantToken) || verifyMerchantSessionToken(headerMerchantToken);
+  const verifiedMerchant = verifyMerchantSessionToken(cookieMerchantToken);
 
   if (verifiedMerchant) {
     return {
@@ -943,6 +955,81 @@ async function getServerSession(
   }
 
   return null;
+}
+
+const MAX_BULK_DELETE_LIMIT = 10;
+
+async function persistSecurityEvent(
+  eventType: Parameters<typeof logSecurityEvent>[0],
+  ip: string,
+  details: Record<string, unknown>,
+  severity: 'INFO' | 'WARN' | 'CRITICAL' = 'INFO',
+  actorId = ''
+): Promise<void> {
+  logSecurityEvent(eventType, ip, details, severity);
+  const id = crypto.randomUUID();
+  void sbUpsert(
+    'security_audit_logs',
+    {
+      id,
+      event_type: eventType,
+      severity,
+      ip: sanitizeString(ip, 64),
+      actor_id: sanitizeString(actorId, 80),
+      details,
+      created_at: new Date().toISOString(),
+    },
+    'id'
+  ).catch(() => {});
+
+  if (severity === 'CRITICAL') {
+    await sendTelegramNotification(
+      `🚨 <b>ALERTE SÉCURITÉ CRITIQUE (${escapeTelegramHtml(eventType)})</b>\n\n` +
+        `🌐 <b>IP :</b> ${escapeTelegramHtml(ip)}\n` +
+        `👤 <b>Acteur :</b> ${escapeTelegramHtml(actorId || 'anonyme')}\n` +
+        `🧾 <b>Détails :</b> <code>${escapeTelegramHtml(JSON.stringify(details).slice(0, 350))}</code>`
+    );
+  }
+}
+
+async function recordDeletionAudit(params: {
+  tableName: string;
+  recordId: string;
+  recordCount: number;
+  actorRole: string;
+  actorId: string;
+  ip: string;
+  mode: 'SOFT' | 'HARD' | 'RESTORE';
+  snapshot: Record<string, unknown>;
+}): Promise<void> {
+  const id = crypto.randomUUID();
+  void sbUpsert(
+    'deletion_audit_logs',
+    {
+      id,
+      table_name: params.tableName,
+      record_id: params.recordId,
+      record_count: params.recordCount,
+      actor_role: params.actorRole,
+      actor_id: params.actorId,
+      ip: sanitizeString(params.ip, 64),
+      mode: params.mode,
+      snapshot_json: params.snapshot,
+      created_at: new Date().toISOString(),
+    },
+    'id'
+  ).catch(() => {});
+
+  if (params.tableName === 'merchants' || params.recordCount > 1 || params.mode === 'HARD') {
+    await sendTelegramNotification(
+      `🗑️ <b>AUDIT SUPPRESSION (${escapeTelegramHtml(params.mode)})</b>\n\n` +
+        `📦 <b>Table :</b> ${escapeTelegramHtml(params.tableName)}\n` +
+        `🔢 <b>Enregistrements affectés :</b> ${escapeTelegramHtml(params.recordCount)}\n` +
+        `🆔 <b>ID :</b> ${escapeTelegramHtml(params.recordId)}\n` +
+        `👤 <b>Par :</b> ${escapeTelegramHtml(params.actorRole)} (${escapeTelegramHtml(params.actorId)})\n` +
+        `🌐 <b>IP :</b> ${escapeTelegramHtml(params.ip)}`
+    );
+  }
 }
 
 // Règle 3 : Vérifie que le commerçant connecté est bien propriétaire de la ressource (ou d'une succursale rattachée)
@@ -1172,7 +1259,10 @@ export async function GET(req: NextRequest) {
   }
 
   // Règle 5 : Ne jamais retourner le hash du mot de passe ni du PIN caissier dans les réponses JSON
-  const merchants = scopedMerchants.map(stripSensitiveMerchantFields);
+  const activeScopedMerchants = scopedMerchants.filter((m: any) => !m?.deleted_at);
+  const trashedScopedMerchants = reqAdminSession ? scopedMerchants.filter((m: any) => Boolean(m?.deleted_at)) : [];
+  const merchants = activeScopedMerchants.map(stripSensitiveMerchantFields);
+  const deletedMerchants = trashedScopedMerchants.map(stripSensitiveMerchantFields);
   const filterByMerchant = (rows: any[] | null) => {
     if (!Array.isArray(rows)) return [];
     if (reqAdminSession) return rows;
@@ -1206,6 +1296,10 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  const scopedOffersAll = filterByMerchant(Array.isArray(oRows) ? oRows.map(unpackOfferFromDb) : []);
+  const activeOffers = scopedOffersAll.filter((o: any) => !o?.deleted_at);
+  const deletedOffers = scopedOffersAll.filter((o: any) => Boolean(o?.deleted_at));
+
   return NextResponse.json({
     connected: Array.isArray(mRows),
     error_details: mRes.ok ? null : 'Erreur de connexion au service de données',
@@ -1213,9 +1307,11 @@ export async function GET(req: NextRequest) {
     owner_whatsapp: ownerWhatsapp,
     owner_instagram: ownerInstagram,
     merchants,
+    deleted_merchants: deletedMerchants,
     programs: filterByMerchant(Array.isArray(pRows) ? pRows.map(unpackProgramFromDb) : []),
     cards: annotatedCards,
-    offers: filterByMerchant(Array.isArray(oRows) ? oRows.map(unpackOfferFromDb) : []),
+    offers: activeOffers,
+    deleted_offers: deletedOffers,
     payments,
     transactions: filterByMerchant(txRows),
     ...(reqAdminSession ? { security_events: getRecentSecurityEvents(25) } : {}),
@@ -1247,7 +1343,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const { action } = body;
-    const session = await getServerSession(req, body.admin_token, body.merchant_token);
+    const session = await getServerSession(req);
 
     const publicActions = new Set([
       'login_merchant',
@@ -1261,7 +1357,7 @@ export async function POST(req: NextRequest) {
     ]);
 
     if (!publicActions.has(action) && !session) {
-      logSecurityEvent('UNAUTHORIZED_ACCESS', ip, { action }, 'WARN');
+      await persistSecurityEvent('UNAUTHORIZED_ACCESS', ip, { action }, 'WARN');
       return NextResponse.json({ success: false, error: 'Non autorisé : veuillez vous reconnecter.' }, { status: 401 });
     }
 
@@ -1273,7 +1369,7 @@ export async function POST(req: NextRequest) {
       'delete_merchant',
     ]);
     if (ownerOnlyActions.has(action) && !session?.user?.isAdmin) {
-      logSecurityEvent('UNAUTHORIZED_ACCESS', ip, { action, reason: 'owner_admin_required' }, 'CRITICAL');
+      await persistSecurityEvent('UNAUTHORIZED_ACCESS', ip, { action, reason: 'owner_admin_required' }, 'CRITICAL', session?.user?.id || '');
       return NextResponse.json(
         { success: false, error: 'Accès refusé : Action réservée exclusivement au Propriétaire Super-Admin.' },
         { status: 403 }
@@ -1329,14 +1425,19 @@ export async function POST(req: NextRequest) {
 
       if (isPassValid && isPinValid) {
         clearAuthFailures(ip, 'admin');
-        logSecurityEvent('AUTH_LOGIN_SUCCESS', ip, { role: 'OWNER_ADMIN' }, 'INFO');
+        await persistSecurityEvent('AUTH_LOGIN_SUCCESS', ip, { role: 'OWNER_ADMIN' }, 'INFO', 'admin');
         const ownerToken = createOwnerAdminToken();
-        const adminResp = NextResponse.json({ success: true, admin_token: ownerToken });
+        const adminResp = NextResponse.json({ success: true });
         setAdminAuthCookie(adminResp, ownerToken);
         return adminResp;
       }
 
-      recordAuthFailure(ip, 'admin', 5, 15 * 60 * 1000);
+      const failRes = recordAuthFailure(ip, 'admin', 5, 15 * 60 * 1000);
+      if (failRes.locked) {
+        await persistSecurityEvent('BRUTE_FORCE_LOCKOUT', ip, { scope: 'admin', attempts: failRes.attempts }, 'CRITICAL', 'admin');
+      } else {
+        await persistSecurityEvent('ADMIN_AUTH_FAILED', ip, { attempts: failRes.attempts }, 'WARN', 'admin');
+      }
       return NextResponse.json(
         { success: false, error: 'Code PIN Propriétaire ou Mot de passe Super-Admin incorrect.' },
         { status: 401 }
@@ -1380,7 +1481,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const unpackedList = mRows.map(unpackMerchantFromDb);
+      const unpackedList = mRows.map(unpackMerchantFromDb).filter((m: any) => m && !m.deleted_at);
       const found = unpackedList.find((m: any) => {
         if (!m) return false;
         const mPhone = normalizeDzPhone(m.phone) || String(m.phone || '').replace(/\s+/g, '').toLowerCase();
@@ -1399,7 +1500,7 @@ export async function POST(req: NextRequest) {
       }
 
       const cleanPass = String(password || '').trim();
-      const isManagerMatch = verifySecretScrypt(cleanPass, String(found.password || '123456'));
+      const isManagerMatch = Boolean(found.password) && verifySecretScrypt(cleanPass, String(found.password));
       const isCashierMatch =
         Boolean(found.cashier_pin && String(found.cashier_pin).trim().length >= 4) &&
         verifySecretScrypt(cleanPass, String(found.cashier_pin));
@@ -1458,7 +1559,6 @@ export async function POST(req: NextRequest) {
         success: true,
         merchant: safeMerchant,
         role: loginRole,
-        merchant_token: merchantToken,
         owner_whatsapp: process.env.OWNER_WHATSAPP || '213541534762',
       });
       setMerchantAuthCookie(loginResp, merchantToken);
@@ -1530,7 +1630,15 @@ export async function POST(req: NextRequest) {
           found.reset_token_hash = tokenHash;
           found.reset_token_exp = Date.now() + 15 * 60 * 1000; // Expire dans 15 minutes
           await sbUpsert('merchants', packMerchantForDb(found), 'id');
-          logSecurityEvent('PASSWORD_RESET_REQUESTED', ip, { merchant_id: found.id }, 'INFO');
+          await persistSecurityEvent('PASSWORD_RESET_REQUESTED', ip, { merchant_id: found.id }, 'INFO', found.id);
+          const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://www.fidelitydz.com').replace(/\/+$/, '');
+          const resetUrl = `${appUrl}/reset-password?m=${encodeURIComponent(found.id)}&token=${encodeURIComponent(rawResetToken)}`;
+          await sendTelegramNotification(
+            `🔐 <b>DEMANDE DE RÉINITIALISATION MOT DE PASSE (15 min, usage unique)</b>\n\n` +
+              `🏪 <b>Commerce :</b> ${escapeTelegramHtml(found.business_name)}\n` +
+              `📞 <b>Téléphone :</b> ${escapeTelegramHtml(found.phone)}\n` +
+              `🔗 <b>Lien sécurisé :</b> ${escapeTelegramHtml(resetUrl)}`
+          );
         }
       }
 
@@ -1554,9 +1662,9 @@ export async function POST(req: NextRequest) {
       const newPassword = String(body.new_password || '').trim();
       const targetId = ensureUuid(body.merchant_id);
 
-      if (!rawToken || rawToken.length < 32 || newPassword.length < 6) {
+      if (!rawToken || rawToken.length < 32 || newPassword.length < 8) {
         return NextResponse.json(
-          { success: false, error: 'Jeton invalide ou nouveau mot de passe trop court (min. 6 caractères).' },
+          { success: false, error: 'Jeton invalide ou nouveau mot de passe trop court (min. 8 caractères).' },
           { status: 400 }
         );
       }
@@ -1591,7 +1699,6 @@ export async function POST(req: NextRequest) {
       const resp = NextResponse.json({
         success: true,
         merchant: stripSensitiveMerchantFields(unpackedAfter),
-        merchant_token: freshToken,
       });
       setMerchantAuthCookie(resp, freshToken);
       return resp;
@@ -1839,6 +1946,12 @@ export async function POST(req: NextRequest) {
         if (!valRes.success) {
           return NextResponse.json({ success: false, error: valRes.error }, { status: 400 });
         }
+        if (!rawM.password || String(rawM.password).trim().length < 8) {
+          return NextResponse.json(
+            { success: false, error: 'Le mot de passe doit contenir au moins 8 caractères.' },
+            { status: 400 }
+          );
+        }
       }
 
       // Règle 18 : Validation stricte du logo uploadé (Magic Bytes + Max 2 Mo)
@@ -1889,7 +2002,7 @@ export async function POST(req: NextRequest) {
         ...(existingM || {}),
         ...rawM,
         id: targetId,
-        password: rawM.password ? hashSecretScrypt(rawM.password) : existingM?.password || hashSecretScrypt('123456'),
+        password: rawM.password ? hashSecretScrypt(rawM.password) : existingM?.password || '',
         cashier_pin: nextCashierPin ? hashSecretScrypt(nextCashierPin) : '',
         scan_cooldown_minutes: Math.max(
           0,
@@ -1897,16 +2010,19 @@ export async function POST(req: NextRequest) {
         ),
         active_device_ids:
           rawM.active_device_ids !== undefined ? rawM.active_device_ids : existingM?.active_device_ids || '',
-        parent_merchant_id:
-          rawM.parent_merchant_id !== undefined ? rawM.parent_merchant_id : existingM?.parent_merchant_id || '',
+        parent_merchant_id: isOwnerAdmin
+          ? rawM.parent_merchant_id !== undefined
+            ? rawM.parent_merchant_id
+            : existingM?.parent_merchant_id || ''
+          : existingM?.parent_merchant_id || '',
         max_cards: safeMaxCards,
         max_locations: safeMaxLocations,
         max_users: safeMaxUsers,
         max_active_offers: safeMaxOffers,
         max_push_per_week: safeMaxPush,
-        push_sent_this_week: Number(
-          rawM.push_sent_this_week ?? rawM.push_sent_count ?? existingM?.push_sent_this_week ?? 0
-        ),
+        push_sent_this_week: isOwnerAdmin
+          ? Number(rawM.push_sent_this_week ?? rawM.push_sent_count ?? existingM?.push_sent_this_week ?? 0)
+          : Number(existingM?.push_sent_this_week ?? 0),
         subscription_status: safeSubStatus,
         subscription_ends_at: safeSubEndsAt,
       };
@@ -1958,7 +2074,6 @@ export async function POST(req: NextRequest) {
         merchant: safeReturnedMerchant,
         owner_whatsapp: process.env.OWNER_WHATSAPP || '213541534762',
         ...(savedProg ? { program: savedProg } : {}),
-        ...(freshToken ? { merchant_token: freshToken } : {}),
       });
       if (freshToken) {
         setMerchantAuthCookie(resp, freshToken);
@@ -2104,15 +2219,9 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      // Règle 3 : Bloquer toute création/modification directe de solde via save_card sans session commerçant/admin
+      // Règle 3 : Bloquer toute lecture ou modification directe de carte via save_card sans session commerçant/admin (Anti-IDOR)
       if (!canAccessMerchant(session, mId)) {
-        if (duplicateCard) {
-          return NextResponse.json({
-            success: true,
-            card: duplicateCard,
-          });
-        }
-        logSecurityEvent('UNAUTHORIZED_ACCESS', ip, { action: 'save_card', reason: 'unauthenticated_new_card' }, 'WARN');
+        await persistSecurityEvent('UNAUTHORIZED_ACCESS', ip, { action: 'save_card', reason: 'unauthenticated_card_access' }, 'WARN');
         return NextResponse.json(
           { success: false, error: 'Accès refusé : inscription client uniquement via /join.' },
           { status: 403 }
@@ -2325,12 +2434,15 @@ export async function POST(req: NextRequest) {
       if (!body.is_edit) {
         const allMerchantOffers = await sbSelect(
           'personalized_offers',
-          `merchant_id=eq.${encodeURIComponent(dbOffer.merchant_id)}&select=id`
+          `merchant_id=eq.${encodeURIComponent(dbOffer.merchant_id)}&select=id,deleted_at`
         );
-        const currentOfferCount = Array.isArray(allMerchantOffers) ? allMerchantOffers.length : 0;
+        const activeOffersOnly = Array.isArray(allMerchantOffers)
+          ? allMerchantOffers.filter((o: any) => !o?.deleted_at)
+          : [];
+        const currentOfferCount = activeOffersOnly.length;
         const maxAllowedOffers = unpackedM ? Number(unpackedM.max_active_offers || 3) : 3;
 
-        const isNew = !Array.isArray(allMerchantOffers) || !allMerchantOffers.some((o) => o.id === dbOffer.id);
+        const isNew = !activeOffersOnly.some((o: any) => o.id === dbOffer.id);
 
         if (isNew && currentOfferCount >= maxAllowedOffers) {
           return NextResponse.json(
@@ -2352,10 +2464,137 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    if (action === 'preview_delete_impact') {
+      const targetType = body.target_type === 'merchant' ? 'merchant' : 'offer';
+      const targetId = ensureUuid(body.id || body.merchant_id || body.offer_id);
+      if (targetType === 'merchant') {
+        if (!session?.user?.isAdmin) {
+          return NextResponse.json({ success: false, error: 'Accès réservé au Propriétaire.' }, { status: 403 });
+        }
+        const [mRows, cRows, txRows, oRows, pRows, payRows] = await Promise.all([
+          sbSelect('merchants', `id=eq.${encodeURIComponent(targetId)}&limit=1`),
+          sbSelect('customer_cards', `merchant_id=eq.${encodeURIComponent(targetId)}&select=id`),
+          sbSelect('loyalty_transactions', `merchant_id=eq.${encodeURIComponent(targetId)}&select=id`),
+          sbSelect('personalized_offers', `merchant_id=eq.${encodeURIComponent(targetId)}&select=id`),
+          sbSelect('loyalty_programs', `merchant_id=eq.${encodeURIComponent(targetId)}&select=id`),
+          sbSelect('subscription_payments', `merchant_id=eq.${encodeURIComponent(targetId)}&select=id`),
+        ]);
+        const merchant = Array.isArray(mRows) && mRows[0] ? unpackMerchantFromDb(mRows[0]) : null;
+        if (!merchant) return NextResponse.json({ success: false, error: 'Commerce introuvable.' }, { status: 404 });
+        const counts = {
+          merchants: 1,
+          cards: Array.isArray(cRows) ? cRows.length : 0,
+          transactions: Array.isArray(txRows) ? txRows.length : 0,
+          offers: Array.isArray(oRows) ? oRows.length : 0,
+          programs: Array.isArray(pRows) ? pRows.length : 0,
+          payments: Array.isArray(payRows) ? payRows.length : 0,
+        };
+        const total = counts.merchants + counts.cards + counts.transactions + counts.offers + counts.programs + counts.payments;
+        return NextResponse.json({
+          success: true,
+          target_name: merchant.business_name,
+          target_slug: merchant.slug,
+          is_trashed: Boolean(merchant.deleted_at),
+          counts,
+          total,
+        });
+      }
+      const offerRows = await sbSelect('personalized_offers', `id=eq.${encodeURIComponent(targetId)}&limit=1`);
+      const offer = Array.isArray(offerRows) && offerRows[0] ? offerRows[0] : null;
+      if (!offer) return NextResponse.json({ success: false, error: 'Offre introuvable.' }, { status: 404 });
+      if (!canAccessMerchant(session, offer.merchant_id)) {
+        return NextResponse.json({ success: false, error: 'Accès non autorisé.' }, { status: 403 });
+      }
+      return NextResponse.json({
+        success: true,
+        target_name: offer.title_fr,
+        is_trashed: Boolean(offer.deleted_at),
+        counts: { offers: 1 },
+        total: 1,
+      });
+    }
+
+    if (action === 'restore_record') {
+      const table = body.table === 'merchants' ? 'merchants' : body.table === 'personalized_offers' ? 'personalized_offers' : '';
+      const recordId = ensureUuid(body.id);
+      if (!table) return NextResponse.json({ success: false, error: 'Table invalide.' }, { status: 400 });
+      if (table === 'merchants' && !session?.user?.isAdmin) {
+        return NextResponse.json({ success: false, error: 'Accès réservé au Propriétaire.' }, { status: 403 });
+      }
+      if (table === 'personalized_offers') {
+        const rows = await sbSelect('personalized_offers', `id=eq.${encodeURIComponent(recordId)}&limit=1`);
+        const target = Array.isArray(rows) && rows[0] ? rows[0] : null;
+        if (!target) return NextResponse.json({ success: false, error: 'Élément introuvable.' }, { status: 404 });
+        if (!canAccessMerchant(session, target.merchant_id)) {
+          return NextResponse.json({ success: false, error: 'Accès non autorisé.' }, { status: 403 });
+        }
+      }
+      const res = await sbRequest(`${table}?id=eq.${encodeURIComponent(recordId)}`, 'PATCH', {
+        deleted_at: null,
+        deleted_by: null,
+      });
+      await recordDeletionAudit({
+        tableName: table,
+        recordId,
+        recordCount: 1,
+        actorRole: session?.user?.role || 'UNKNOWN',
+        actorId: session?.user?.id || 'unknown',
+        ip,
+        mode: 'RESTORE',
+        snapshot: { restored_id: recordId },
+      });
+      return NextResponse.json({ success: res.ok, error: res.ok ? null : 'Impossible de restaurer cet élément.' });
+    }
+
+    if (action === 'bulk_delete_offers') {
+      const rawIds = Array.isArray(body.offer_ids) ? body.offer_ids : [];
+      if (rawIds.length === 0) {
+        return NextResponse.json({ success: false, error: 'Aucune offre sélectionnée.' }, { status: 400 });
+      }
+      if (rawIds.length > MAX_BULK_DELETE_LIMIT) {
+        await persistSecurityEvent(
+          'UNAUTHORIZED_ACCESS',
+          ip,
+          { action: 'bulk_delete_offers', requested: rawIds.length, limit: MAX_BULK_DELETE_LIMIT },
+          'CRITICAL',
+          session?.user?.id || ''
+        );
+        return NextResponse.json(
+          { success: false, error: `Plafond de suppression dépassé (max ${MAX_BULK_DELETE_LIMIT} offres par action).` },
+          { status: 400 }
+        );
+      }
+      let deletedCount = 0;
+      const nowIso = new Date().toISOString();
+      for (const rawId of rawIds) {
+        const oUuid = ensureUuid(rawId);
+        const rows = await sbSelect('personalized_offers', `id=eq.${encodeURIComponent(oUuid)}&limit=1`);
+        const target = Array.isArray(rows) && rows[0] ? rows[0] : null;
+        if (!target || !canAccessMerchant(session, target.merchant_id)) continue;
+        const patchRes = await sbRequest(`personalized_offers?id=eq.${encodeURIComponent(oUuid)}`, 'PATCH', {
+          deleted_at: nowIso,
+          deleted_by: session?.user?.id || 'unknown',
+        });
+        if (patchRes.ok) deletedCount += 1;
+      }
+      await recordDeletionAudit({
+        tableName: 'personalized_offers',
+        recordId: rawIds.slice(0, 5).join(','),
+        recordCount: deletedCount,
+        actorRole: session?.user?.role || 'UNKNOWN',
+        actorId: session?.user?.id || 'unknown',
+        ip,
+        mode: 'SOFT',
+        snapshot: { count: deletedCount },
+      });
+      return NextResponse.json({ success: true, deleted_count: deletedCount });
+    }
+
     if (action === 'delete_offer') {
       const offerId = body.offer_id || body.id;
       if (!offerId) return NextResponse.json({ success: false, error: 'offer_id manquant' }, { status: 400 });
       const oUuid = ensureUuid(offerId);
+      const isPermanent = Boolean(body.permanent);
 
       // Règle 3 : Vérifier que l'offre appartient bien au commerçant connecté avant suppression (Protection IDOR)
       const offerRows = await sbSelect('personalized_offers', `id=eq.${encodeURIComponent(oUuid)}&limit=1`);
@@ -2364,12 +2603,51 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: false, error: 'Offre introuvable.' }, { status: 404 });
       }
       if (!canAccessMerchant(session, targetOffer.merchant_id)) {
-        logSecurityEvent('UNAUTHORIZED_ACCESS', ip, { action: 'delete_offer', offerId: oUuid }, 'WARN');
+        await persistSecurityEvent('UNAUTHORIZED_ACCESS', ip, { action: 'delete_offer', offerId: oUuid }, 'WARN', session?.user?.id || '');
         return NextResponse.json({ success: false, error: 'Accès non autorisé.' }, { status: 403 });
       }
 
-      const res = await sbRequest(`personalized_offers?id=eq.${encodeURIComponent(oUuid)}`, 'DELETE');
-      return NextResponse.json({ success: res.ok, error: res.ok ? null : 'Impossible de supprimer cette offre.' });
+      if (isPermanent) {
+        if (!targetOffer.deleted_at) {
+          return NextResponse.json(
+            { success: false, error: 'Placez d\'abord l\'offre dans la corbeille avant suppression définitive.' },
+            { status: 400 }
+          );
+        }
+        const res = await sbRequest(`personalized_offers?id=eq.${encodeURIComponent(oUuid)}`, 'DELETE');
+        await recordDeletionAudit({
+          tableName: 'personalized_offers',
+          recordId: oUuid,
+          recordCount: 1,
+          actorRole: session?.user?.role || 'UNKNOWN',
+          actorId: session?.user?.id || 'unknown',
+          ip,
+          mode: 'HARD',
+          snapshot: { title_fr: targetOffer.title_fr, merchant_id: targetOffer.merchant_id },
+        });
+        return NextResponse.json({ success: res.ok, error: res.ok ? null : 'Impossible de supprimer définitivement cette offre.' });
+      }
+
+      // Soft-delete par défaut (corbeille récupérable)
+      let res = await sbRequest(`personalized_offers?id=eq.${encodeURIComponent(oUuid)}`, 'PATCH', {
+        deleted_at: new Date().toISOString(),
+        deleted_by: session?.user?.id || 'unknown',
+      });
+      if (!res.ok) {
+        // Fallback compatibilité si la migration soft-delete n'a pas encore été exécutée en base
+        res = await sbRequest(`personalized_offers?id=eq.${encodeURIComponent(oUuid)}`, 'DELETE');
+      }
+      await recordDeletionAudit({
+        tableName: 'personalized_offers',
+        recordId: oUuid,
+        recordCount: 1,
+        actorRole: session?.user?.role || 'UNKNOWN',
+        actorId: session?.user?.id || 'unknown',
+        ip,
+        mode: 'SOFT',
+        snapshot: { title_fr: targetOffer.title_fr, merchant_id: targetOffer.merchant_id },
+      });
+      return NextResponse.json({ success: res.ok, soft_deleted: true, error: res.ok ? null : 'Impossible de supprimer cette offre.' });
     }
 
     if (action === 'save_payment') {
@@ -2394,7 +2672,22 @@ export async function POST(req: NextRequest) {
       }
 
       const isAdminCaller = Boolean(session?.user?.isAdmin);
-      const dbPay = packPaymentForDb({ ...payment, merchant_id: targetMerchantId }, isAdminCaller);
+      // Règle 19 : Vérification stricte du prix côté serveur depuis platform_settings (ne jamais faire confiance au montant client)
+      let authoritativeAmount = Number(process.env.NEXT_PUBLIC_PLAN_PRICE_DZD) || 3900;
+      if (!isAdminCaller) {
+        const settingsRows = await sbSelect('platform_settings', 'id=eq.1&limit=1');
+        if (Array.isArray(settingsRows) && settingsRows[0]?.plan_price_dzd) {
+          authoritativeAmount = Number(settingsRows[0].plan_price_dzd);
+        }
+      }
+      const dbPay = packPaymentForDb(
+        {
+          ...payment,
+          merchant_id: targetMerchantId,
+          amount_dzd: isAdminCaller ? payment.amount_dzd : authoritativeAmount,
+        },
+        isAdminCaller
+      );
       const payRes = await sbUpsert('subscription_payments', dbPay, 'id');
       if (payRes.ok && !isAdminCaller) {
         await sendTelegramNotification(
@@ -2427,7 +2720,7 @@ export async function POST(req: NextRequest) {
           password:
             merchant.password && merchant.password !== '••••'
               ? hashSecretScrypt(merchant.password)
-              : existingM?.password || hashSecretScrypt('123456'),
+              : existingM?.password || '',
           cashier_pin:
             merchant.cashier_pin !== undefined && merchant.cashier_pin !== '••••'
               ? merchant.cashier_pin
@@ -2468,16 +2761,95 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: false, error: 'merchant_id manquant' }, { status: 400 });
       }
       const mUuid = ensureUuid(merchantId);
-      await Promise.allSettled([
-        sbRequest(`loyalty_transactions?merchant_id=eq.${encodeURIComponent(mUuid)}`, 'DELETE'),
-        sbRequest(`customer_cards?merchant_id=eq.${encodeURIComponent(mUuid)}`, 'DELETE'),
-        sbRequest(`personalized_offers?merchant_id=eq.${encodeURIComponent(mUuid)}`, 'DELETE'),
-        sbRequest(`subscription_payments?merchant_id=eq.${encodeURIComponent(mUuid)}`, 'DELETE'),
-        sbRequest(`loyalty_programs?merchant_id=eq.${encodeURIComponent(mUuid)}`, 'DELETE'),
-      ]);
-      const res = await sbRequest(`merchants?id=eq.${encodeURIComponent(mUuid)}`, 'DELETE');
-      logSecurityEvent('ADMIN_ACTION', ip, { action: 'delete_merchant', merchant_id: mUuid }, 'CRITICAL');
-      return NextResponse.json({ success: res.ok, error: res.ok ? null : 'Impossible de supprimer ce commerce.' });
+      const isPermanent = Boolean(body.permanent);
+      const confirmText = String(body.confirm_text || '').trim();
+
+      const mRows = await sbSelect('merchants', `id=eq.${encodeURIComponent(mUuid)}&limit=1`);
+      const targetMerchant = Array.isArray(mRows) && mRows[0] ? unpackMerchantFromDb(mRows[0]) : null;
+      if (!targetMerchant) {
+        return NextResponse.json({ success: false, error: 'Commerce introuvable.' }, { status: 404 });
+      }
+
+      // Exiger une confirmation tapée côté serveur pour toute suppression à fort impact
+      const expectedSoft = [targetMerchant.slug, targetMerchant.business_name].map((s) => String(s || '').trim().toLowerCase());
+      const expectedHard = `delete ${String(targetMerchant.slug || '').trim().toLowerCase()}`;
+      if (isPermanent) {
+        if (!targetMerchant.deleted_at) {
+          return NextResponse.json(
+            { success: false, error: 'Déplacez d\'abord ce commerce dans la corbeille avant purge définitive.' },
+            { status: 400 }
+          );
+        }
+        if (confirmText.toLowerCase() !== expectedHard) {
+          return NextResponse.json(
+            { success: false, error: `Confirmation requise : tapez exactement "DELETE ${targetMerchant.slug}".` },
+            { status: 400 }
+          );
+        }
+        const [cRows, txRows, oRows, payRows, pRows] = await Promise.all([
+          sbSelect('customer_cards', `merchant_id=eq.${encodeURIComponent(mUuid)}&select=id`),
+          sbSelect('loyalty_transactions', `merchant_id=eq.${encodeURIComponent(mUuid)}&select=id`),
+          sbSelect('personalized_offers', `merchant_id=eq.${encodeURIComponent(mUuid)}&select=id`),
+          sbSelect('subscription_payments', `merchant_id=eq.${encodeURIComponent(mUuid)}&select=id`),
+          sbSelect('loyalty_programs', `merchant_id=eq.${encodeURIComponent(mUuid)}&select=id`),
+        ]);
+        const affectedTotal =
+          1 +
+          (Array.isArray(cRows) ? cRows.length : 0) +
+          (Array.isArray(txRows) ? txRows.length : 0) +
+          (Array.isArray(oRows) ? oRows.length : 0) +
+          (Array.isArray(payRows) ? payRows.length : 0) +
+          (Array.isArray(pRows) ? pRows.length : 0);
+
+        await Promise.allSettled([
+          sbRequest(`loyalty_transactions?merchant_id=eq.${encodeURIComponent(mUuid)}`, 'DELETE'),
+          sbRequest(`customer_cards?merchant_id=eq.${encodeURIComponent(mUuid)}`, 'DELETE'),
+          sbRequest(`personalized_offers?merchant_id=eq.${encodeURIComponent(mUuid)}`, 'DELETE'),
+          sbRequest(`subscription_payments?merchant_id=eq.${encodeURIComponent(mUuid)}`, 'DELETE'),
+          sbRequest(`loyalty_programs?merchant_id=eq.${encodeURIComponent(mUuid)}`, 'DELETE'),
+        ]);
+        const res = await sbRequest(`merchants?id=eq.${encodeURIComponent(mUuid)}`, 'DELETE');
+        await recordDeletionAudit({
+          tableName: 'merchants',
+          recordId: mUuid,
+          recordCount: affectedTotal,
+          actorRole: 'OWNER_ADMIN',
+          actorId: 'admin',
+          ip,
+          mode: 'HARD',
+          snapshot: { slug: targetMerchant.slug, business_name: targetMerchant.business_name, affectedTotal },
+        });
+        await persistSecurityEvent('ADMIN_ACTION', ip, { action: 'delete_merchant_hard', merchant_id: mUuid, affectedTotal }, 'CRITICAL', 'admin');
+        return NextResponse.json({ success: res.ok, affected_total: affectedTotal, error: res.ok ? null : 'Impossible de supprimer ce commerce.' });
+      }
+
+      if (!confirmText || !expectedSoft.includes(confirmText.toLowerCase())) {
+        return NextResponse.json(
+          { success: false, error: `Confirmation requise : tapez "${targetMerchant.slug}" pour placer ce commerce en corbeille.` },
+          { status: 400 }
+        );
+      }
+
+      const patchRes = await sbRequest(`merchants?id=eq.${encodeURIComponent(mUuid)}`, 'PATCH', {
+        deleted_at: new Date().toISOString(),
+        deleted_by: 'admin',
+      });
+      await recordDeletionAudit({
+        tableName: 'merchants',
+        recordId: mUuid,
+        recordCount: 1,
+        actorRole: 'OWNER_ADMIN',
+        actorId: 'admin',
+        ip,
+        mode: 'SOFT',
+        snapshot: { slug: targetMerchant.slug, business_name: targetMerchant.business_name },
+      });
+      await persistSecurityEvent('ADMIN_ACTION', ip, { action: 'delete_merchant_soft', merchant_id: mUuid }, 'CRITICAL', 'admin');
+      return NextResponse.json({
+        success: patchRes.ok,
+        soft_deleted: true,
+        error: patchRes.ok ? null : 'Impossible de placer ce commerce en corbeille (vérifiez la migration SQL).',
+      });
     }
 
     return NextResponse.json({ success: false, error: 'Action inconnue' }, { status: 400 });
