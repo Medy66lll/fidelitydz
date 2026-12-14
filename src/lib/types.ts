@@ -97,6 +97,8 @@ export interface Merchant {
   category: string;
   wilaya: string;
   address?: string; // Localisation / adresse ou lien Google Maps
+  latitude?: number;
+  longitude?: number;
   phone: string;
   email?: string;
   password?: string;

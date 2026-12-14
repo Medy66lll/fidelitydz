@@ -16,6 +16,8 @@ import {
   ShieldCheck,
   KeyRound,
   Clock,
+  MapPin,
+  Crosshair,
 } from 'lucide-react';
 
 export default function LoyaltyStudioPage() {
@@ -38,6 +40,10 @@ export default function LoyaltyStudioPage() {
   const [socialFacebook, setSocialFacebook] = useState('');
   const [socialTiktok, setSocialTiktok] = useState('');
   const [socialMaps, setSocialMaps] = useState('');
+  const [latitude, setLatitude] = useState('');
+  const [longitude, setLongitude] = useState('');
+  const [geoLoading, setGeoLoading] = useState(false);
+  const [geoError, setGeoError] = useState('');
   const [googleReviewRewardEnabled, setGoogleReviewRewardEnabled] = useState(false);
   const [googleReviewRewardBonus, setGoogleReviewRewardBonus] = useState(1);
   const [rewardTiers, setRewardTiers] = useState<RewardTier[]>([]);
@@ -66,6 +72,16 @@ export default function LoyaltyStudioPage() {
       setSocialFacebook(currentMerchant.social_facebook || '');
       setSocialTiktok(currentMerchant.social_tiktok || '');
       setSocialMaps(currentMerchant.social_maps || currentMerchant.address || '');
+      setLatitude(
+        typeof currentMerchant.latitude === 'number' && Number.isFinite(currentMerchant.latitude)
+          ? String(currentMerchant.latitude)
+          : ''
+      );
+      setLongitude(
+        typeof currentMerchant.longitude === 'number' && Number.isFinite(currentMerchant.longitude)
+          ? String(currentMerchant.longitude)
+          : ''
+      );
       setGoogleReviewRewardEnabled(Boolean(currentMerchant.google_review_reward_enabled));
       setGoogleReviewRewardBonus(Number(currentMerchant.google_review_reward_bonus || 1));
       setCashierPin(currentMerchant.cashier_pin || '');
@@ -144,6 +160,39 @@ export default function LoyaltyStudioPage() {
     }
   };
 
+  const handleDetectLocation = () => {
+    setGeoError('');
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGeoError(
+        isAr
+          ? 'المتصفح لا يدعم تحديد الموقع الجغرافي.'
+          : "La géolocalisation n'est pas supportée par votre navigateur."
+      );
+      return;
+    }
+    setGeoLoading(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLatitude(pos.coords.latitude.toFixed(6));
+        setLongitude(pos.coords.longitude.toFixed(6));
+        setGeoLoading(false);
+      },
+      (err) => {
+        setGeoLoading(false);
+        setGeoError(
+          err.code === 1
+            ? isAr
+              ? 'تم رفض إذن الموقع. يرجى السماح بالوصول أو إدخال الإحداثيات يدوياً.'
+              : 'Permission refusée. Autorisez la localisation ou saisissez les coordonnées manuellement.'
+            : isAr
+            ? 'تعذر تحديد موقعك الحالي.'
+            : 'Impossible de récupérer votre position actuelle.'
+        );
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentMerchant || !program || isSaving) return;
@@ -170,6 +219,18 @@ export default function LoyaltyStudioPage() {
       };
       await updateProgram(updatedProg);
 
+      const parsedLat = latitude.trim() !== '' ? Number(latitude.trim()) : undefined;
+      const parsedLng = longitude.trim() !== '' ? Number(longitude.trim()) : undefined;
+      const hasValidGeo =
+        parsedLat !== undefined &&
+        parsedLng !== undefined &&
+        Number.isFinite(parsedLat) &&
+        Number.isFinite(parsedLng) &&
+        parsedLat >= -90 &&
+        parsedLat <= 90 &&
+        parsedLng >= -180 &&
+        parsedLng <= 180;
+
       const updatedMerchant: Merchant = {
         ...currentMerchant,
         logo_url: logoUrl,
@@ -177,6 +238,8 @@ export default function LoyaltyStudioPage() {
         social_facebook: socialFacebook.trim(),
         social_tiktok: socialTiktok.trim(),
         social_maps: socialMaps.trim(),
+        latitude: hasValidGeo ? parsedLat : undefined,
+        longitude: hasValidGeo ? parsedLng : undefined,
         google_review_reward_enabled: googleReviewRewardEnabled,
         google_review_reward_bonus: Number(googleReviewRewardBonus) || 1,
         cashier_pin: cashierPin.trim(),
@@ -731,6 +794,78 @@ export default function LoyaltyStudioPage() {
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2 px-3 text-xs outline-none focus:border-emerald-500"
                 />
               </div>
+            </div>
+
+            {/* Position GPS pour notifications de proximité Google Wallet */}
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <MapPin className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                  <div>
+                    <span className="text-xs font-bold text-slate-900 block">
+                      {isAr
+                        ? 'الموقع الجغرافي GPS (إشعارات القرب Google Wallet)'
+                        : 'Position GPS du commerce (Notifications de proximité Google Wallet)'}
+                    </span>
+                    <span className="text-[11px] text-slate-500 block">
+                      {isAr
+                        ? 'اختياري: ينبه الزبون تلقائياً على هاتفه عند الاقتراب من متجرك.'
+                        : 'Optionnel : affiche la carte sur l’écran de verrouillage du client lorsqu’il passe près de votre boutique.'}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleDetectLocation}
+                  disabled={geoLoading}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors disabled:opacity-60 flex-shrink-0"
+                >
+                  <Crosshair className={`w-3.5 h-3.5 ${geoLoading ? 'animate-spin' : ''}`} />
+                  <span>
+                    {geoLoading
+                      ? isAr
+                        ? 'جاري التحديد...'
+                        : 'Localisation...'
+                      : isAr
+                      ? 'استخدام موقعي الحالي'
+                      : 'Utiliser ma position actuelle'}
+                  </span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-slate-600 block">Latitude</label>
+                  <input
+                    aria-label="Latitude GPS"
+                    type="number"
+                    step="any"
+                    placeholder="Ex: 36.7538"
+                    value={latitude}
+                    onChange={(e) => setLatitude(e.target.value)}
+                    className="w-full bg-white border border-slate-200 rounded-xl py-2 px-3 text-xs font-mono outline-none focus:border-emerald-500"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-slate-600 block">Longitude</label>
+                  <input
+                    aria-label="Longitude GPS"
+                    type="number"
+                    step="any"
+                    placeholder="Ex: 3.0588"
+                    value={longitude}
+                    onChange={(e) => setLongitude(e.target.value)}
+                    className="w-full bg-white border border-slate-200 rounded-xl py-2 px-3 text-xs font-mono outline-none focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+
+              {geoError && (
+                <p className="text-[11px] font-semibold text-rose-600 flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                  <span>{geoError}</span>
+                </p>
+              )}
             </div>
 
             <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-3">

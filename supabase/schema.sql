@@ -38,6 +38,8 @@ CREATE TABLE IF NOT EXISTS merchants (
   category TEXT NOT NULL,
   wilaya TEXT NOT NULL,
   address TEXT DEFAULT '',
+  latitude DOUBLE PRECISION,
+  longitude DOUBLE PRECISION,
   phone TEXT NOT NULL,
   email TEXT DEFAULT '',
   password TEXT NOT NULL DEFAULT '123456',
@@ -64,6 +66,8 @@ CREATE TABLE IF NOT EXISTS merchants (
 
 -- Commandes de migration (si table existante)
 ALTER TABLE merchants ADD COLUMN IF NOT EXISTS address TEXT DEFAULT '';
+ALTER TABLE merchants ADD COLUMN IF NOT EXISTS latitude DOUBLE PRECISION;
+ALTER TABLE merchants ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION;
 ALTER TABLE merchants ADD COLUMN IF NOT EXISTS email TEXT DEFAULT '';
 ALTER TABLE merchants ADD COLUMN IF NOT EXISTS social_instagram TEXT DEFAULT '';
 ALTER TABLE merchants ADD COLUMN IF NOT EXISTS social_facebook TEXT DEFAULT '';

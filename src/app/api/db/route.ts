@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
+import { syncGoogleWalletCardBalance } from '@/lib/googleWallet';
 import {
   Schemas,
   sanitizeString,
@@ -353,6 +354,8 @@ function sanitizeMerchantForPublicCustomer(m: any) {
     category: sanitizeString(m.category, 60),
     wilaya: sanitizeString(m.wilaya, 80),
     address: sanitizeString(m.address || '', 200),
+    latitude: typeof m.latitude === 'number' && Number.isFinite(m.latitude) ? m.latitude : undefined,
+    longitude: typeof m.longitude === 'number' && Number.isFinite(m.longitude) ? m.longitude : undefined,
     logo_url: m.logo_url || '',
     social_instagram: sanitizeSafeUrl(m.social_instagram || ''),
     social_facebook: sanitizeSafeUrl(m.social_facebook || ''),
@@ -423,7 +426,13 @@ function packMerchantForDb(m: any) {
     rth: m.reset_token_hash || '',
     rte: Number(m.reset_token_exp || 0),
   };
-  const metaObj = { pass, email, address, socials, quotas };
+  const latRaw = m.latitude !== undefined && m.latitude !== null && m.latitude !== '' ? Number(m.latitude) : NaN;
+  const lngRaw = m.longitude !== undefined && m.longitude !== null && m.longitude !== '' ? Number(m.longitude) : NaN;
+  const geo =
+    Number.isFinite(latRaw) && Number.isFinite(lngRaw) && latRaw >= -90 && latRaw <= 90 && lngRaw >= -180 && lngRaw <= 180
+      ? { lat: Number(latRaw.toFixed(6)), lng: Number(lngRaw.toFixed(6)) }
+      : undefined;
+  const metaObj = { pass, email, address, ...(geo ? { geo } : {}), socials, quotas };
   const packedLogo = `__AUTH__:${encodeURIComponent(JSON.stringify(metaObj))}:::${rawLogo}`;
 
   const cleanSlug = String(m.slug || '')
@@ -481,6 +490,14 @@ function unpackMerchantFromDb(row: any) {
   let parent_merchant_id = row.parent_merchant_id || '';
   let cashier_pin = row.cashier_pin || '';
   let scan_cooldown_minutes = Number(row.scan_cooldown_minutes ?? 15);
+  let latitude: number | undefined =
+    row.latitude !== undefined && row.latitude !== null && Number.isFinite(Number(row.latitude))
+      ? Number(row.latitude)
+      : undefined;
+  let longitude: number | undefined =
+    row.longitude !== undefined && row.longitude !== null && Number.isFinite(Number(row.longitude))
+      ? Number(row.longitude)
+      : undefined;
   let reset_token_hash = '';
   let reset_token_exp = 0;
 
@@ -494,6 +511,10 @@ function unpackMerchantFromDb(row: any) {
         if (parsed.pass) password = parsed.pass;
         if (parsed.email) email = parsed.email;
         if (parsed.address) address = parsed.address;
+        if (parsed.geo && Number.isFinite(Number(parsed.geo.lat)) && Number.isFinite(Number(parsed.geo.lng))) {
+          latitude = Number(parsed.geo.lat);
+          longitude = Number(parsed.geo.lng);
+        }
         if (parsed.socials) {
           social_instagram = sanitizeSafeUrl(parsed.socials.ig || '');
           social_facebook = sanitizeSafeUrl(parsed.socials.fb || '');
@@ -538,6 +559,8 @@ function unpackMerchantFromDb(row: any) {
     password,
     email,
     address,
+    latitude,
+    longitude,
     logo_url,
     social_instagram,
     social_facebook,
@@ -2072,6 +2095,9 @@ export async function POST(req: NextRequest) {
           purchase_amount_dzd: 0,
         });
         await sbUpsert('loyalty_transactions', dbTx, 'id');
+        if (cRes.ok) {
+          void syncGoogleWalletCardBalance({ card: safeGoogleCard, program: progObj }).catch(() => {});
+        }
         return NextResponse.json({
           success: cRes.ok,
           card: { ...safeGoogleCard, google_review_claimed: true },
@@ -2111,9 +2137,18 @@ export async function POST(req: NextRequest) {
         const dbTx = packTxForDb({ ...transaction, card_id: dbCard.id, merchant_id: dbCard.merchant_id });
         await sbUpsert('loyalty_transactions', dbTx, 'id');
       }
+      const savedCard = Array.isArray(cRes.data) && cRes.data[0] ? cRes.data[0] : dbCard;
+      if (cRes.ok && isCashierMutation) {
+        void sbSelect('loyalty_programs', `merchant_id=eq.${encodeURIComponent(mId)}&limit=1`)
+          .then((pRows) => {
+            const progObj = Array.isArray(pRows) && pRows.length > 0 ? unpackProgramFromDb(pRows[0]) : null;
+            return syncGoogleWalletCardBalance({ card: savedCard, program: progObj });
+          })
+          .catch(() => {});
+      }
       return NextResponse.json({
         success: cRes.ok,
-        card: Array.isArray(cRes.data) && cRes.data[0] ? cRes.data[0] : dbCard,
+        card: savedCard,
       });
     }
 
