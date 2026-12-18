@@ -402,17 +402,134 @@ export function buildLoyaltyClassPayload(params: {
   };
 }
 
+export async function upsertGoogleWalletClassAndObject(params: {
+  card: WalletCardInput;
+  merchant: WalletMerchantInput;
+  program?: WalletProgramInput | null;
+  origin?: string;
+}): Promise<boolean> {
+  const config = getGoogleWalletConfig();
+  if (!config) return false;
+
+  try {
+    const accessToken = await getGoogleWalletAccessToken(config);
+    if (!accessToken) return false;
+
+    const origin = resolvePublicOrigin(params.origin);
+    const version = computeBrandingVersion(params.merchant, params.program);
+    const classId = buildLoyaltyClassId(config.issuerId, params.merchant.id);
+    const objectId = buildLoyaltyObjectId(config.issuerId, params.card.id);
+    const businessName = (params.merchant.business_name || 'Commerce Partenaire').trim().slice(0, 60);
+
+    const classPayload = buildLoyaltyClassPayload({
+      issuerId: config.issuerId,
+      merchant: params.merchant,
+      program: params.program,
+      origin,
+    });
+
+    const patchCls = await fetch(
+      `https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/${encodeURIComponent(classId)}`,
+      {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(classPayload),
+        signal: AbortSignal.timeout(4000),
+      }
+    );
+    if (patchCls.status === 404) {
+      await fetch('https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(classPayload),
+        signal: AbortSignal.timeout(4000),
+      });
+    }
+
+    const heroImage = {
+      sourceUri: {
+        uri: buildHeroImageUrl(params.card, origin, version),
+      },
+      contentDescription: {
+        defaultValue: {
+          language: 'fr',
+          value: `Progression fidélité ${businessName}`,
+        },
+      },
+    };
+
+    const objectPayload: Record<string, unknown> = {
+      id: objectId,
+      classId,
+      state: 'ACTIVE',
+      accountId: params.card.customer_phone || params.card.id,
+      accountName: params.card.customer_name || params.card.customer_phone || 'Client Fidèle',
+      loyaltyPoints: buildLoyaltyPoints(params.card, params.program),
+      secondaryLoyaltyPoints: buildSecondaryLoyaltyPoints(params.card),
+      heroImage,
+      textModulesData: buildObjectTextModules(params.card, params.program),
+      linksModuleData: buildLinksModule(params.card, params.merchant, origin),
+      barcode: {
+        type: 'QR_CODE',
+        value: params.card.qr_token,
+        alternateText: params.card.customer_phone || params.card.qr_token,
+      },
+    };
+
+    const patchObj = await fetch(
+      `https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/${encodeURIComponent(objectId)}`,
+      {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(objectPayload),
+        signal: AbortSignal.timeout(4000),
+      }
+    );
+    if (patchObj.status === 404) {
+      const postObj = await fetch('https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(objectPayload),
+        signal: AbortSignal.timeout(4000),
+      });
+      return postObj.ok;
+    }
+
+    return patchObj.ok;
+  } catch {
+    return false;
+  }
+}
+
 export function buildGoogleWalletSaveUrl(params: {
   card: WalletCardInput;
   merchant: WalletMerchantInput;
   program?: WalletProgramInput | null;
   origin?: string;
+  slim?: boolean;
 }): string | null {
   const config = getGoogleWalletConfig();
   if (!config) return null;
 
-  const { card, merchant, program } = params;
+  const { card, merchant, program, slim } = params;
   const origin = resolvePublicOrigin(params.origin);
+  const classId = buildLoyaltyClassId(config.issuerId, merchant.id);
+  const objectId = buildLoyaltyObjectId(config.issuerId, card.id);
+
+  if (slim) {
+    const slimClaims = {
+      iss: config.clientEmail,
+      aud: 'google',
+      origins: [origin],
+      typ: 'savetowallet',
+      iat: Math.floor(Date.now() / 1000),
+      payload: {
+        loyaltyObjects: [{ id: objectId, classId }],
+      },
+    };
+    return `https://pay.google.com/gp/v/save/${signRs256Jwt(slimClaims, config.privateKey)}`;
+  }
+
   const version = computeBrandingVersion(merchant, program);
 
   const loyaltyClass = buildLoyaltyClassPayload({
@@ -422,8 +539,8 @@ export function buildGoogleWalletSaveUrl(params: {
     origin,
   });
 
-  const classId = buildLoyaltyClassId(config.issuerId, merchant.id);
-  const objectId = buildLoyaltyObjectId(config.issuerId, card.id);
+  const classId2 = buildLoyaltyClassId(config.issuerId, merchant.id);
+  const objectId2 = buildLoyaltyObjectId(config.issuerId, card.id);
   const businessName = (merchant.business_name || 'Commerce Partenaire').trim().slice(0, 60);
 
   const heroImage = {
@@ -439,8 +556,8 @@ export function buildGoogleWalletSaveUrl(params: {
   };
 
   const loyaltyObject: Record<string, unknown> = {
-    id: objectId,
-    classId,
+    id: objectId2,
+    classId: classId2,
     state: 'ACTIVE',
     accountId: card.customer_phone || card.id,
     accountName: card.customer_name || card.customer_phone || 'Client Fidèle',

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { buildGoogleWalletSaveUrl, isGoogleWalletConfigured } from '@/lib/googleWallet';
+import { buildGoogleWalletSaveUrl, isGoogleWalletConfigured, upsertGoogleWalletClassAndObject } from '@/lib/googleWallet';
 import { sanitizePostgrestFilterValue } from '@/lib/validation';
 
 const cleanKey = (k?: string) => (k || '').replace(/^["'\s]+|["'\s]+$/g, '');
@@ -140,7 +140,8 @@ async function handleWalletRequest(req: NextRequest, cardId?: string | null, qrT
   }
 
   const origin = req.nextUrl.origin || process.env.NEXT_PUBLIC_APP_URL || 'https://www.fidelitydz.com';
-  const saveUrl = buildGoogleWalletSaveUrl({ card, merchant, program, origin });
+  const synced = await upsertGoogleWalletClassAndObject({ card, merchant, program, origin });
+  const saveUrl = buildGoogleWalletSaveUrl({ card, merchant, program, origin, slim: synced });
 
   if (!saveUrl) {
     return NextResponse.json({ enabled: false });
