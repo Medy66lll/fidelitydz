@@ -20,14 +20,23 @@ export interface WalletCardInput {
 export interface WalletMerchantInput {
   id: string;
   business_name?: string;
+  category?: string;
+  wilaya?: string;
+  address?: string;
   logo_url?: string;
   latitude?: number;
   longitude?: number;
+  social_maps?: string;
+  social_instagram?: string;
+  social_facebook?: string;
+  social_tiktok?: string;
 }
 
 export interface WalletProgramInput {
   program_type?: string;
   stamps_required?: number;
+  reward_title_fr?: string;
+  primary_color?: string;
   background_color?: string;
 }
 
@@ -101,13 +110,58 @@ function buildLoyaltyPoints(card: WalletCardInput, program?: WalletProgramInput 
   };
 }
 
-function resolveHttpsLogoUrl(logoUrl: string | undefined, origin: string): string {
-  const trimmed = (logoUrl || '').trim();
+function buildSecondaryLoyaltyPoints(card: WalletCardInput) {
+  const rewards = Math.max(0, Number(card.rewards_available || 0));
+  return {
+    label: 'Cadeaux',
+    balance: {
+      string: rewards > 0 ? `${rewards} prêt${rewards > 1 ? 's' : ''} 🎁` : '0',
+    },
+  };
+}
+
+function resolvePublicOrigin(origin?: string): string {
+  const candidate = (origin || process.env.NEXT_PUBLIC_APP_URL || 'https://www.fidelitydz.com').trim();
+  return /^https:\/\//i.test(candidate) ? candidate.replace(/\/+$/, '') : 'https://www.fidelitydz.com';
+}
+
+function resolveHttpsLogoUrl(merchant: WalletMerchantInput, origin: string): string {
+  const trimmed = (merchant.logo_url || '').trim();
   if (/^https:\/\/[^\s]+$/i.test(trimmed)) {
     return trimmed;
   }
-  const safeOrigin = /^https:\/\//i.test(origin) ? origin.replace(/\/+$/, '') : 'https://www.fidelitydz.com';
-  return `${safeOrigin}/api/icon?size=512`;
+  return `${origin}/api/wallet/hero?mode=logo&merchantId=${encodeURIComponent(merchant.id)}`;
+}
+
+function buildHeroImageUrl(card: WalletCardInput, origin: string): string {
+  const s = Math.max(0, Number(card.stamps_balance || 0));
+  const p = Math.max(0, Number(card.points_balance || 0));
+  const r = Math.max(0, Number(card.rewards_available || 0));
+  return `${origin}/api/wallet/hero?cardId=${encodeURIComponent(card.id)}&s=${s}&p=${p}&r=${r}`;
+}
+
+function buildLinksModule(card: WalletCardInput, merchant: WalletMerchantInput, origin: string) {
+  const uris: Array<{ uri: string; description: string; id: string }> = [
+    {
+      uri: `${origin}/card/${encodeURIComponent(card.qr_token)}`,
+      description: 'Ouvrir ma carte PWA (QR dynamique & offres)',
+      id: 'pwa_card',
+    },
+  ];
+
+  const addIfHttps = (rawUrl: string | undefined, description: string, id: string) => {
+    const val = (rawUrl || '').trim();
+    if (/^https?:\/\/[^\s]+$/i.test(val)) {
+      uris.push({ uri: val, description, id });
+    }
+  };
+
+  addIfHttps(merchant.social_maps, 'Itinéraire Google Maps', 'maps');
+  addIfHttps(merchant.social_instagram, 'Instagram', 'instagram');
+  addIfHttps(merchant.social_facebook, 'Facebook', 'facebook');
+  addIfHttps(merchant.social_tiktok, 'TikTok', 'tiktok');
+
+  return { uris };
 }
 
 export function buildGoogleWalletSaveUrl(params: {
@@ -120,7 +174,7 @@ export function buildGoogleWalletSaveUrl(params: {
   if (!config) return null;
 
   const { card, merchant, program } = params;
-  const origin = params.origin || process.env.NEXT_PUBLIC_APP_URL || 'https://www.fidelitydz.com';
+  const origin = resolvePublicOrigin(params.origin);
 
   const classId = buildLoyaltyClassId(config.issuerId, merchant.id);
   const objectId = buildLoyaltyObjectId(config.issuerId, card.id);
@@ -141,13 +195,25 @@ export function buildGoogleWalletSaveUrl(params: {
       ? program.background_color
       : '#0F172A';
 
+  const heroImage = {
+    sourceUri: {
+      uri: buildHeroImageUrl(card, origin),
+    },
+    contentDescription: {
+      defaultValue: {
+        language: 'fr',
+        value: `Progression fidélité ${businessName}`,
+      },
+    },
+  };
+
   const loyaltyClass: Record<string, unknown> = {
     id: classId,
     issuerName: businessName,
     programName: `${businessName} Fidélité`,
     programLogo: {
       sourceUri: {
-        uri: resolveHttpsLogoUrl(merchant.logo_url, origin),
+        uri: resolveHttpsLogoUrl(merchant, origin),
       },
       contentDescription: {
         defaultValue: {
@@ -156,8 +222,29 @@ export function buildGoogleWalletSaveUrl(params: {
         },
       },
     },
+    heroImage,
     hexBackgroundColor: bgColor,
     reviewStatus: 'UNDER_REVIEW',
+    classTemplateInfo: {
+      cardTemplateOverride: {
+        cardRowTemplateInfos: [
+          {
+            twoItems: {
+              startItem: {
+                firstValue: {
+                  fields: [{ fieldPath: 'object.loyaltyPoints' }],
+                },
+              },
+              endItem: {
+                firstValue: {
+                  fields: [{ fieldPath: 'object.secondaryLoyaltyPoints' }],
+                },
+              },
+            },
+          },
+        ],
+      },
+    },
     ...(hasGeo
       ? {
           locations: [
@@ -170,6 +257,21 @@ export function buildGoogleWalletSaveUrl(params: {
       : {}),
   };
 
+  const textModulesData: Array<{ header: string; body: string; id: string }> = [
+    {
+      header: 'Récompense',
+      body: (program?.reward_title_fr || 'Cadeau fidélité offert').trim(),
+      id: 'reward',
+    },
+  ];
+  if (merchant.wilaya || merchant.address) {
+    textModulesData.push({
+      header: 'Établissement',
+      body: [merchant.category, merchant.wilaya, merchant.address].filter(Boolean).join(' • '),
+      id: 'location',
+    });
+  }
+
   const loyaltyObject: Record<string, unknown> = {
     id: objectId,
     classId,
@@ -177,6 +279,10 @@ export function buildGoogleWalletSaveUrl(params: {
     accountId: card.customer_phone || card.id,
     accountName: card.customer_name || card.customer_phone || 'Client Fidèle',
     loyaltyPoints: buildLoyaltyPoints(card, program),
+    secondaryLoyaltyPoints: buildSecondaryLoyaltyPoints(card),
+    heroImage,
+    textModulesData,
+    linksModuleData: buildLinksModule(card, merchant, origin),
     barcode: {
       type: 'QR_CODE',
       value: card.qr_token,
@@ -231,6 +337,7 @@ async function getGoogleWalletAccessToken(config: GoogleWalletConfig): Promise<s
 export async function syncGoogleWalletCardBalance(params: {
   card: WalletCardInput;
   program?: WalletProgramInput | null;
+  origin?: string;
 }): Promise<void> {
   const config = getGoogleWalletConfig();
   if (!config || !params.card?.id) return;
@@ -239,9 +346,22 @@ export async function syncGoogleWalletCardBalance(params: {
     const accessToken = await getGoogleWalletAccessToken(config);
     if (!accessToken) return;
 
+    const origin = resolvePublicOrigin(params.origin);
     const objectId = buildLoyaltyObjectId(config.issuerId, params.card.id);
     const patchBody = {
       loyaltyPoints: buildLoyaltyPoints(params.card, params.program),
+      secondaryLoyaltyPoints: buildSecondaryLoyaltyPoints(params.card),
+      heroImage: {
+        sourceUri: {
+          uri: buildHeroImageUrl(params.card, origin),
+        },
+        contentDescription: {
+          defaultValue: {
+            language: 'fr',
+            value: 'Progression fidélité',
+          },
+        },
+      },
     };
 
     await fetch(

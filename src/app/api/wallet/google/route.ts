@@ -40,6 +40,11 @@ async function sbFetchOne(table: string, query: string): Promise<any | null> {
 function unpackMerchantGeoAndLogo(row: any) {
   if (!row) return null;
   let logo_url = row.logo_url || '';
+  let address = row.address || '';
+  let social_instagram = row.social_instagram || '';
+  let social_facebook = row.social_facebook || '';
+  let social_tiktok = row.social_tiktok || '';
+  let social_maps = row.social_maps || '';
   let latitude: number | undefined =
     row.latitude !== undefined && row.latitude !== null && Number.isFinite(Number(row.latitude))
       ? Number(row.latitude)
@@ -56,6 +61,13 @@ function unpackMerchantGeoAndLogo(row: any) {
     try {
       if (content.startsWith('%7B') || content.startsWith('{')) {
         const parsed = JSON.parse(decodeURIComponent(content));
+        if (parsed.address) address = parsed.address;
+        if (parsed.socials) {
+          social_instagram = parsed.socials.ig || social_instagram;
+          social_facebook = parsed.socials.fb || social_facebook;
+          social_tiktok = parsed.socials.tk || social_tiktok;
+          social_maps = parsed.socials.gm || social_maps;
+        }
         if (parsed.geo && Number.isFinite(Number(parsed.geo.lat)) && Number.isFinite(Number(parsed.geo.lng))) {
           latitude = Number(parsed.geo.lat);
           longitude = Number(parsed.geo.lng);
@@ -67,9 +79,16 @@ function unpackMerchantGeoAndLogo(row: any) {
   return {
     id: row.id,
     business_name: row.business_name,
+    category: row.category,
+    wilaya: row.wilaya,
+    address,
     logo_url,
     latitude,
     longitude,
+    social_instagram,
+    social_facebook,
+    social_tiktok,
+    social_maps,
   };
 }
 
