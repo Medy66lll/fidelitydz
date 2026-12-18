@@ -270,7 +270,7 @@ export async function GET(req: NextRequest) {
             {card?.customer_name || card?.customer_phone || 'Client Fidèle'}
           </span>
           <span style={{ fontSize: '14px', color: primary, fontWeight: 800 }}>
-            FidelityDZ Pass
+            {businessName}
           </span>
         </div>
       </div>

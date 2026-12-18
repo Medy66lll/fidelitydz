@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { syncGoogleWalletCardBalance } from '@/lib/googleWallet';
+import { syncGoogleWalletCardBalance, syncGoogleWalletLoyaltyClass } from '@/lib/googleWallet';
 import {
   Schemas,
   sanitizeString,
@@ -2066,6 +2066,19 @@ export async function POST(req: NextRequest) {
         savedProg = unpackProgramFromDb(dbProg);
       }
 
+      if (existingM) {
+        if (savedProg) {
+          void syncGoogleWalletLoyaltyClass({ merchant: unpacked, program: savedProg }).catch(() => {});
+        } else {
+          void sbSelect('loyalty_programs', `merchant_id=eq.${encodeURIComponent(dbMerchant.id)}&limit=1`)
+            .then((pRows) => {
+              const progObj = Array.isArray(pRows) && pRows.length > 0 ? unpackProgramFromDb(pRows[0]) : null;
+              return syncGoogleWalletLoyaltyClass({ merchant: unpacked, program: progObj });
+            })
+            .catch(() => {});
+        }
+      }
+
       const freshToken = !isOwnerAdmin
         ? createMerchantSessionToken(dbMerchant.id, 'MANAGER', unpacked.password)
         : undefined;
@@ -2106,9 +2119,20 @@ export async function POST(req: NextRequest) {
       const dbProg = packProgramForDb(program, mUuid);
       const pRes = await sbUpsert('loyalty_programs', dbProg, 'id');
       const returnedRow = Array.isArray(pRes.data) && pRes.data[0] ? pRes.data[0] : dbProg;
+      const unpackedProg = unpackProgramFromDb(returnedRow);
+      if (pRes.ok) {
+        void sbSelect('merchants', `id=eq.${encodeURIComponent(mUuid)}&limit=1`)
+          .then((mRows) => {
+            const mObj = Array.isArray(mRows) && mRows.length > 0 ? unpackMerchantFromDb(mRows[0]) : null;
+            if (mObj) {
+              return syncGoogleWalletLoyaltyClass({ merchant: mObj, program: unpackedProg });
+            }
+          })
+          .catch(() => {});
+      }
       return NextResponse.json({
         success: pRes.ok,
-        program: unpackProgramFromDb(returnedRow),
+        program: unpackedProg,
       });
     }
 
@@ -2211,7 +2235,7 @@ export async function POST(req: NextRequest) {
         });
         await sbUpsert('loyalty_transactions', dbTx, 'id');
         if (cRes.ok) {
-          void syncGoogleWalletCardBalance({ card: safeGoogleCard, program: progObj }).catch(() => {});
+          void syncGoogleWalletCardBalance({ card: safeGoogleCard, merchant: merchantObj, program: progObj }).catch(() => {});
         }
         return NextResponse.json({
           success: cRes.ok,
@@ -2248,10 +2272,14 @@ export async function POST(req: NextRequest) {
       }
       const savedCard = Array.isArray(cRes.data) && cRes.data[0] ? cRes.data[0] : dbCard;
       if (cRes.ok && isCashierMutation) {
-        void sbSelect('loyalty_programs', `merchant_id=eq.${encodeURIComponent(mId)}&limit=1`)
-          .then((pRows) => {
+        void Promise.all([
+          sbSelect('merchants', `id=eq.${encodeURIComponent(mId)}&limit=1`),
+          sbSelect('loyalty_programs', `merchant_id=eq.${encodeURIComponent(mId)}&limit=1`),
+        ])
+          .then(([mRows, pRows]) => {
+            const mObj = Array.isArray(mRows) && mRows.length > 0 ? unpackMerchantFromDb(mRows[0]) : null;
             const progObj = Array.isArray(pRows) && pRows.length > 0 ? unpackProgramFromDb(pRows[0]) : null;
-            return syncGoogleWalletCardBalance({ card: savedCard, program: progObj });
+            return syncGoogleWalletCardBalance({ card: savedCard, merchant: mObj, program: progObj });
           })
           .catch(() => {});
       }

@@ -92,6 +92,21 @@ function unpackMerchantGeoAndLogo(row: any) {
   };
 }
 
+function unpackProgramForWallet(p: any) {
+  if (!p) return null;
+  let reward_title_ar = p.reward_title_ar || '';
+  let reward_tiers = Array.isArray(p.reward_tiers) ? p.reward_tiers : [];
+  if (typeof reward_title_ar === 'string' && reward_title_ar.startsWith('__TIERS__:')) {
+    const [tiersPart, ...realTitleParts] = reward_title_ar.split(':::');
+    reward_title_ar = realTitleParts.join(':::') || '';
+    try {
+      const parsed = JSON.parse(decodeURIComponent(tiersPart.slice(10)));
+      if (Array.isArray(parsed)) reward_tiers = parsed;
+    } catch {}
+  }
+  return { ...p, reward_title_ar, reward_tiers };
+}
+
 async function handleWalletRequest(req: NextRequest, cardId?: string | null, qrToken?: string | null) {
   if (!isGoogleWalletConfigured()) {
     return NextResponse.json({ enabled: false });
@@ -113,12 +128,13 @@ async function handleWalletRequest(req: NextRequest, cardId?: string | null, qrT
     return NextResponse.json({ enabled: true, error: 'Carte introuvable.' }, { status: 404 });
   }
 
-  const [merchantRow, program] = await Promise.all([
+  const [merchantRow, programRow] = await Promise.all([
     sbFetchOne('merchants', `id=eq.${encodeURIComponent(card.merchant_id)}&limit=1`),
     sbFetchOne('loyalty_programs', `merchant_id=eq.${encodeURIComponent(card.merchant_id)}&limit=1`),
   ]);
 
   const merchant = unpackMerchantGeoAndLogo(merchantRow);
+  const program = unpackProgramForWallet(programRow);
   if (!merchant) {
     return NextResponse.json({ enabled: true, error: 'Commerce introuvable.' }, { status: 404 });
   }

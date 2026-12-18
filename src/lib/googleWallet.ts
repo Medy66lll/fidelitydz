@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import type { RewardTier } from '@/lib/types';
 
 export interface GoogleWalletConfig {
   issuerId: string;
@@ -15,6 +16,7 @@ export interface WalletCardInput {
   stamps_balance?: number;
   points_balance?: number;
   rewards_available?: number;
+  total_visits?: number;
 }
 
 export interface WalletMerchantInput {
@@ -35,9 +37,13 @@ export interface WalletMerchantInput {
 export interface WalletProgramInput {
   program_type?: string;
   stamps_required?: number;
+  points_per_100dzd?: number;
+  welcome_bonus?: number;
   reward_title_fr?: string;
+  reward_title_ar?: string;
   primary_color?: string;
   background_color?: string;
+  reward_tiers?: RewardTier[];
 }
 
 function stripOuterQuotes(val?: string): string {
@@ -96,6 +102,86 @@ export function buildLoyaltyObjectId(issuerId: string, cardId: string): string {
   return `${issuerId}.card_${sanitizeWalletIdSuffix(cardId)}`;
 }
 
+function resolvePublicOrigin(origin?: string): string {
+  const candidate = (origin || process.env.NEXT_PUBLIC_APP_URL || 'https://www.fidelitydz.com').trim();
+  return /^https:\/\//i.test(candidate) ? candidate.replace(/\/+$/, '') : 'https://www.fidelitydz.com';
+}
+
+function computeBrandingVersion(merchant: WalletMerchantInput, program?: WalletProgramInput | null): string {
+  const seed = JSON.stringify({
+    n: merchant.business_name || '',
+    l: (merchant.logo_url || '').slice(0, 64),
+    bg: program?.background_color || '',
+    pc: program?.primary_color || '',
+    rt: program?.reward_title_fr || '',
+    sr: program?.stamps_required || 10,
+    pt: program?.program_type || 'STAMPS',
+  });
+  return crypto.createHash('sha1').update(seed).digest('hex').slice(0, 8);
+}
+
+function resolveHttpsLogoUrl(merchant: WalletMerchantInput, origin: string, version: string): string {
+  const trimmed = (merchant.logo_url || '').trim();
+  if (/^https:\/\/[^\s]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  return `${origin}/api/wallet/hero?mode=logo&merchantId=${encodeURIComponent(merchant.id)}&v=${version}`;
+}
+
+function buildHeroImageUrl(card: WalletCardInput, origin: string, version: string): string {
+  const s = Math.max(0, Number(card.stamps_balance || 0));
+  const p = Math.max(0, Number(card.points_balance || 0));
+  const r = Math.max(0, Number(card.rewards_available || 0));
+  return `${origin}/api/wallet/hero?cardId=${encodeURIComponent(card.id)}&s=${s}&p=${p}&r=${r}&v=${version}`;
+}
+
+function getSortedRewardTiers(program?: WalletProgramInput | null): RewardTier[] {
+  if (!program) return [];
+  const tiers: RewardTier[] = Array.isArray(program.reward_tiers) ? [...program.reward_tiers] : [];
+  const stampsReq = Math.max(1, Number(program.stamps_required || 10));
+
+  if (program.program_type !== 'POINTS') {
+    if (!tiers.some((t) => Number(t.threshold) === stampsReq)) {
+      tiers.push({
+        threshold: stampsReq,
+        title_fr: program.reward_title_fr || 'Récompense Finale',
+        title_ar: program.reward_title_ar,
+      });
+    }
+  } else if (tiers.length === 0) {
+    tiers.push({
+      threshold: 100,
+      title_fr: program.reward_title_fr || 'Cadeau Fidélité',
+      title_ar: program.reward_title_ar,
+    });
+  }
+
+  return tiers
+    .filter((t) => Number(t.threshold) > 0)
+    .sort((a, b) => Number(a.threshold) - Number(b.threshold));
+}
+
+function computeNextRewardText(card: WalletCardInput, program?: WalletProgramInput | null): string {
+  const rewards = Math.max(0, Number(card.rewards_available || 0));
+  if (rewards > 0) {
+    const title = (program?.reward_title_fr || 'Cadeau fidélité').trim();
+    return `${rewards} récompense${rewards > 1 ? 's' : ''} prête${rewards > 1 ? 's' : ''} (${title})`;
+  }
+
+  const isPoints = program?.program_type === 'POINTS';
+  const currentVal = isPoints ? Math.max(0, Number(card.points_balance || 0)) : Math.max(0, Number(card.stamps_balance || 0));
+  const tiers = getSortedRewardTiers(program);
+  const nextTier = tiers.find((t) => currentVal < Number(t.threshold));
+
+  if (nextTier) {
+    const diff = Number(nextTier.threshold) - currentVal;
+    const unit = isPoints ? 'pts' : diff > 1 ? 'tampons' : 'tampon';
+    return `Encore ${diff} ${unit} → ${nextTier.title_fr}`;
+  }
+
+  return (program?.reward_title_fr || 'Récompense fidélité').trim();
+}
+
 function buildLoyaltyPoints(card: WalletCardInput, program?: WalletProgramInput | null) {
   const isPoints = program?.program_type === 'POINTS';
   const points = Math.max(0, Number(card.points_balance || 0));
@@ -113,72 +199,110 @@ function buildLoyaltyPoints(card: WalletCardInput, program?: WalletProgramInput 
 function buildSecondaryLoyaltyPoints(card: WalletCardInput) {
   const rewards = Math.max(0, Number(card.rewards_available || 0));
   return {
-    label: 'Cadeaux',
+    label: 'Cadeaux prêts',
     balance: {
-      string: rewards > 0 ? `${rewards} prêt${rewards > 1 ? 's' : ''} 🎁` : '0',
+      string: rewards > 0 ? `${rewards} 🎁` : '0',
     },
   };
 }
 
-function resolvePublicOrigin(origin?: string): string {
-  const candidate = (origin || process.env.NEXT_PUBLIC_APP_URL || 'https://www.fidelitydz.com').trim();
-  return /^https:\/\//i.test(candidate) ? candidate.replace(/\/+$/, '') : 'https://www.fidelitydz.com';
-}
+function buildClassTextModules(merchant: WalletMerchantInput, program?: WalletProgramInput | null) {
+  const modules: Array<{ header: string; body: string; id: string }> = [];
 
-function resolveHttpsLogoUrl(merchant: WalletMerchantInput, origin: string): string {
-  const trimmed = (merchant.logo_url || '').trim();
-  if (/^https:\/\/[^\s]+$/i.test(trimmed)) {
-    return trimmed;
+  const mainReward = (program?.reward_title_fr || 'Cadeau fidélité offert').trim();
+  modules.push({
+    id: 'reward_main',
+    header: 'Récompense principale',
+    body: mainReward,
+  });
+
+  const tiers = getSortedRewardTiers(program);
+  if (tiers.length > 0) {
+    const unit = program?.program_type === 'POINTS' ? 'pts' : 'tampons';
+    modules.push({
+      id: 'milestones',
+      header: 'Paliers & Récompenses',
+      body: tiers.map((t) => `• À ${t.threshold} ${unit} : ${t.title_fr}`).join('\n'),
+    });
   }
-  return `${origin}/api/wallet/hero?mode=logo&merchantId=${encodeURIComponent(merchant.id)}`;
+
+  const isPoints = program?.program_type === 'POINTS';
+  const ruleText = isPoints
+    ? `${Math.max(1, Number(program?.points_per_100dzd || 1))} point(s) par 100 DZD dépensés`
+    : `${Math.max(1, Number(program?.stamps_required || 10))} tampons requis pour la récompense`;
+  modules.push({
+    id: 'program_rules',
+    header: 'Fonctionnement',
+    body: ruleText,
+  });
+
+  const locParts = [merchant.category, merchant.wilaya, merchant.address].filter(Boolean);
+  if (locParts.length > 0) {
+    modules.push({
+      id: 'merchant_info',
+      header: 'Établissement',
+      body: locParts.join(' • '),
+    });
+  }
+
+  return modules;
 }
 
-function buildHeroImageUrl(card: WalletCardInput, origin: string): string {
-  const s = Math.max(0, Number(card.stamps_balance || 0));
-  const p = Math.max(0, Number(card.points_balance || 0));
-  const r = Math.max(0, Number(card.rewards_available || 0));
-  return `${origin}/api/wallet/hero?cardId=${encodeURIComponent(card.id)}&s=${s}&p=${p}&r=${r}`;
+function buildObjectTextModules(card: WalletCardInput, program?: WalletProgramInput | null) {
+  return [
+    {
+      id: 'next_reward',
+      header: 'Prochain objectif',
+      body: computeNextRewardText(card, program),
+    },
+    {
+      id: 'member_stats',
+      header: 'Membre & Visites',
+      body: `${card.customer_name || 'Client Fidèle'} • ${Math.max(0, Number(card.total_visits || 0))} visite(s)`,
+    },
+  ];
 }
 
 function buildLinksModule(card: WalletCardInput, merchant: WalletMerchantInput, origin: string) {
   const uris: Array<{ uri: string; description: string; id: string }> = [
     {
       uri: `${origin}/card/${encodeURIComponent(card.qr_token)}`,
-      description: 'Ouvrir ma carte PWA (QR dynamique & offres)',
+      description: 'Ouvrir ma carte interactive (QR dynamique & offres)',
       id: 'pwa_card',
     },
   ];
 
-  const addIfHttps = (rawUrl: string | undefined, description: string, id: string) => {
+  const addIfHttp = (rawUrl: string | undefined, description: string, id: string) => {
     const val = (rawUrl || '').trim();
     if (/^https?:\/\/[^\s]+$/i.test(val)) {
       uris.push({ uri: val, description, id });
     }
   };
 
-  addIfHttps(merchant.social_maps, 'Itinéraire Google Maps', 'maps');
-  addIfHttps(merchant.social_instagram, 'Instagram', 'instagram');
-  addIfHttps(merchant.social_facebook, 'Facebook', 'facebook');
-  addIfHttps(merchant.social_tiktok, 'TikTok', 'tiktok');
+  addIfHttp(merchant.social_maps, 'Itinéraire Google Maps', 'maps');
+  addIfHttp(merchant.social_instagram, 'Instagram', 'instagram');
+  addIfHttp(merchant.social_facebook, 'Facebook', 'facebook');
+  addIfHttp(merchant.social_tiktok, 'TikTok', 'tiktok');
 
   return { uris };
 }
 
-export function buildGoogleWalletSaveUrl(params: {
-  card: WalletCardInput;
+export function buildLoyaltyClassPayload(params: {
+  issuerId: string;
   merchant: WalletMerchantInput;
   program?: WalletProgramInput | null;
   origin?: string;
-}): string | null {
-  const config = getGoogleWalletConfig();
-  if (!config) return null;
-
-  const { card, merchant, program } = params;
+}): Record<string, unknown> {
+  const { issuerId, merchant, program } = params;
   const origin = resolvePublicOrigin(params.origin);
+  const version = computeBrandingVersion(merchant, program);
 
-  const classId = buildLoyaltyClassId(config.issuerId, merchant.id);
-  const objectId = buildLoyaltyObjectId(config.issuerId, card.id);
-  const businessName = (merchant.business_name || 'FidelityDZ').trim().slice(0, 60);
+  const classId = buildLoyaltyClassId(issuerId, merchant.id);
+  const businessName = (merchant.business_name || 'Commerce Partenaire').trim().slice(0, 60);
+  const bgColor =
+    program?.background_color && /^#[0-9A-Fa-f]{6}$/.test(program.background_color)
+      ? program.background_color
+      : '#0F172A';
 
   const hasGeo =
     typeof merchant.latitude === 'number' &&
@@ -190,30 +314,13 @@ export function buildGoogleWalletSaveUrl(params: {
     merchant.longitude >= -180 &&
     merchant.longitude <= 180;
 
-  const bgColor =
-    program?.background_color && /^#[0-9A-Fa-f]{6}$/.test(program.background_color)
-      ? program.background_color
-      : '#0F172A';
-
-  const heroImage = {
-    sourceUri: {
-      uri: buildHeroImageUrl(card, origin),
-    },
-    contentDescription: {
-      defaultValue: {
-        language: 'fr',
-        value: `Progression fidélité ${businessName}`,
-      },
-    },
-  };
-
-  const loyaltyClass: Record<string, unknown> = {
+  return {
     id: classId,
     issuerName: businessName,
-    programName: `${businessName} Fidélité`,
+    programName: `${businessName} • ${program?.program_type === 'POINTS' ? 'Points' : 'Fidélité'}`,
     programLogo: {
       sourceUri: {
-        uri: resolveHttpsLogoUrl(merchant, origin),
+        uri: resolveHttpsLogoUrl(merchant, origin, version),
       },
       contentDescription: {
         defaultValue: {
@@ -222,9 +329,9 @@ export function buildGoogleWalletSaveUrl(params: {
         },
       },
     },
-    heroImage,
     hexBackgroundColor: bgColor,
     reviewStatus: 'UNDER_REVIEW',
+    textModulesData: buildClassTextModules(merchant, program),
     classTemplateInfo: {
       cardTemplateOverride: {
         cardRowTemplateInfos: [
@@ -242,7 +349,44 @@ export function buildGoogleWalletSaveUrl(params: {
               },
             },
           },
+          {
+            oneItem: {
+              item: {
+                firstValue: {
+                  fields: [{ fieldPath: "object.textModulesData['next_reward']" }],
+                },
+              },
+            },
+          },
         ],
+      },
+      detailsTemplateOverride: {
+        detailsItemInfos: [
+          { item: { firstValue: { fields: [{ fieldPath: "object.textModulesData['next_reward']" }] } } },
+          { item: { firstValue: { fields: [{ fieldPath: "class.textModulesData['milestones']" }] } } },
+          { item: { firstValue: { fields: [{ fieldPath: "class.textModulesData['program_rules']" }] } } },
+          { item: { firstValue: { fields: [{ fieldPath: "object.textModulesData['member_stats']" }] } } },
+          { item: { firstValue: { fields: [{ fieldPath: "class.textModulesData['merchant_info']" }] } } },
+        ],
+      },
+      listTemplateOverride: {
+        firstRowOption: {
+          fieldOption: {
+            fields: [{ fieldPath: 'object.loyaltyPoints' }],
+          },
+        },
+        secondRowOption: {
+          fieldOption: {
+            fields: [{ fieldPath: "object.textModulesData['next_reward']" }],
+          },
+        },
+      },
+      cardBarcodeSectionDetails: {
+        firstBottomDetail: {
+          fieldOption: {
+            fields: [{ fieldPath: 'object.accountName' }],
+          },
+        },
       },
     },
     ...(hasGeo
@@ -256,21 +400,43 @@ export function buildGoogleWalletSaveUrl(params: {
         }
       : {}),
   };
+}
 
-  const textModulesData: Array<{ header: string; body: string; id: string }> = [
-    {
-      header: 'Récompense',
-      body: (program?.reward_title_fr || 'Cadeau fidélité offert').trim(),
-      id: 'reward',
+export function buildGoogleWalletSaveUrl(params: {
+  card: WalletCardInput;
+  merchant: WalletMerchantInput;
+  program?: WalletProgramInput | null;
+  origin?: string;
+}): string | null {
+  const config = getGoogleWalletConfig();
+  if (!config) return null;
+
+  const { card, merchant, program } = params;
+  const origin = resolvePublicOrigin(params.origin);
+  const version = computeBrandingVersion(merchant, program);
+
+  const loyaltyClass = buildLoyaltyClassPayload({
+    issuerId: config.issuerId,
+    merchant,
+    program,
+    origin,
+  });
+
+  const classId = buildLoyaltyClassId(config.issuerId, merchant.id);
+  const objectId = buildLoyaltyObjectId(config.issuerId, card.id);
+  const businessName = (merchant.business_name || 'Commerce Partenaire').trim().slice(0, 60);
+
+  const heroImage = {
+    sourceUri: {
+      uri: buildHeroImageUrl(card, origin, version),
     },
-  ];
-  if (merchant.wilaya || merchant.address) {
-    textModulesData.push({
-      header: 'Établissement',
-      body: [merchant.category, merchant.wilaya, merchant.address].filter(Boolean).join(' • '),
-      id: 'location',
-    });
-  }
+    contentDescription: {
+      defaultValue: {
+        language: 'fr',
+        value: `Progression fidélité ${businessName}`,
+      },
+    },
+  };
 
   const loyaltyObject: Record<string, unknown> = {
     id: objectId,
@@ -281,7 +447,7 @@ export function buildGoogleWalletSaveUrl(params: {
     loyaltyPoints: buildLoyaltyPoints(card, program),
     secondaryLoyaltyPoints: buildSecondaryLoyaltyPoints(card),
     heroImage,
-    textModulesData,
+    textModulesData: buildObjectTextModules(card, program),
     linksModuleData: buildLinksModule(card, merchant, origin),
     barcode: {
       type: 'QR_CODE',
@@ -336,6 +502,7 @@ async function getGoogleWalletAccessToken(config: GoogleWalletConfig): Promise<s
 
 export async function syncGoogleWalletCardBalance(params: {
   card: WalletCardInput;
+  merchant?: WalletMerchantInput | null;
   program?: WalletProgramInput | null;
   origin?: string;
 }): Promise<void> {
@@ -347,13 +514,16 @@ export async function syncGoogleWalletCardBalance(params: {
     if (!accessToken) return;
 
     const origin = resolvePublicOrigin(params.origin);
+    const version = params.merchant ? computeBrandingVersion(params.merchant, params.program) : '1';
     const objectId = buildLoyaltyObjectId(config.issuerId, params.card.id);
+
     const patchBody = {
       loyaltyPoints: buildLoyaltyPoints(params.card, params.program),
       secondaryLoyaltyPoints: buildSecondaryLoyaltyPoints(params.card),
+      textModulesData: buildObjectTextModules(params.card, params.program),
       heroImage: {
         sourceUri: {
-          uri: buildHeroImageUrl(params.card, origin),
+          uri: buildHeroImageUrl(params.card, origin, version),
         },
         contentDescription: {
           defaultValue: {
@@ -378,5 +548,42 @@ export async function syncGoogleWalletCardBalance(params: {
     );
   } catch {
     // Non-bloquant : ne jamais interrompre la caisse en cas d'erreur réseau Google Wallet
+  }
+}
+
+export async function syncGoogleWalletLoyaltyClass(params: {
+  merchant: WalletMerchantInput;
+  program?: WalletProgramInput | null;
+  origin?: string;
+}): Promise<void> {
+  const config = getGoogleWalletConfig();
+  if (!config || !params.merchant?.id) return;
+
+  try {
+    const accessToken = await getGoogleWalletAccessToken(config);
+    if (!accessToken) return;
+
+    const classPayload = buildLoyaltyClassPayload({
+      issuerId: config.issuerId,
+      merchant: params.merchant,
+      program: params.program,
+      origin: params.origin,
+    });
+    const classId = buildLoyaltyClassId(config.issuerId, params.merchant.id);
+
+    await fetch(
+      `https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/${encodeURIComponent(classId)}`,
+      {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(classPayload),
+        signal: AbortSignal.timeout(3500),
+      }
+    );
+  } catch {
+    // Non-bloquant : la classe sera créée/mise à jour au prochain ajout si elle n'existait pas encore
   }
 }
