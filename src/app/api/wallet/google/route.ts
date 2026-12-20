@@ -53,6 +53,7 @@ function unpackMerchantGeoAndLogo(row: any) {
     row.longitude !== undefined && row.longitude !== null && Number.isFinite(Number(row.longitude))
       ? Number(row.longitude)
       : undefined;
+  let proximity_notification_message = String(row.proximity_notification_message || '');
 
   if (typeof logo_url === 'string' && logo_url.startsWith('__AUTH__:')) {
     const [authPart, realLogo] = logo_url.split(':::');
@@ -62,6 +63,7 @@ function unpackMerchantGeoAndLogo(row: any) {
       if (content.startsWith('%7B') || content.startsWith('{')) {
         const parsed = JSON.parse(decodeURIComponent(content));
         if (parsed.address) address = parsed.address;
+        if (parsed.pmsg) proximity_notification_message = String(parsed.pmsg);
         if (parsed.socials) {
           social_instagram = parsed.socials.ig || social_instagram;
           social_facebook = parsed.socials.fb || social_facebook;
@@ -85,6 +87,7 @@ function unpackMerchantGeoAndLogo(row: any) {
     logo_url,
     latitude,
     longitude,
+    proximity_notification_message,
     social_instagram,
     social_facebook,
     social_tiktok,
@@ -128,9 +131,26 @@ async function handleWalletRequest(req: NextRequest, cardId?: string | null, qrT
     return NextResponse.json({ enabled: true, error: 'Carte introuvable.' }, { status: 404 });
   }
 
-  const [merchantRow, programRow] = await Promise.all([
+  const [merchantRow, programRow, offersRows] = await Promise.all([
     sbFetchOne('merchants', `id=eq.${encodeURIComponent(card.merchant_id)}&limit=1`),
     sbFetchOne('loyalty_programs', `merchant_id=eq.${encodeURIComponent(card.merchant_id)}&limit=1`),
+    (async () => {
+      const { url, key } = getSupabaseServerCreds();
+      if (!url || !key) return [];
+      const headers: Record<string, string> = { 'Content-Type': 'application/json', apikey: key };
+      if (key.startsWith('eyJ')) headers['Authorization'] = `Bearer ${key}`;
+      try {
+        const res = await fetch(
+          `${url}/rest/v1/personalized_offers?merchant_id=eq.${encodeURIComponent(card.merchant_id)}&is_active=eq.true&order=created_at.desc`,
+          { method: 'GET', headers, cache: 'no-store', signal: AbortSignal.timeout(5000) }
+        );
+        if (!res.ok) return [];
+        const rows = await res.json();
+        return Array.isArray(rows) ? rows.filter((o: any) => !o?.deleted_at) : [];
+      } catch {
+        return [];
+      }
+    })(),
   ]);
 
   const merchant = unpackMerchantGeoAndLogo(merchantRow);
@@ -140,8 +160,8 @@ async function handleWalletRequest(req: NextRequest, cardId?: string | null, qrT
   }
 
   const origin = req.nextUrl.origin || process.env.NEXT_PUBLIC_APP_URL || 'https://www.fidelitydz.com';
-  const synced = await upsertGoogleWalletClassAndObject({ card, merchant, program, origin });
-  const saveUrl = buildGoogleWalletSaveUrl({ card, merchant, program, origin, slim: synced });
+  const synced = await upsertGoogleWalletClassAndObject({ card, merchant, program, offers: offersRows, origin });
+  const saveUrl = buildGoogleWalletSaveUrl({ card, merchant, program, offers: offersRows, origin, slim: synced });
 
   if (!saveUrl) {
     return NextResponse.json({ enabled: false });

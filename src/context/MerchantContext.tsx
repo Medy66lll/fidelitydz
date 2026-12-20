@@ -219,7 +219,13 @@ export function MerchantProvider({ children }: { children: React.ReactNode }) {
     setAllMerchants((prev) =>
       prev.map((m) => (m.id === newMerchant.id || m.slug === newMerchant.slug ? newMerchant : m))
     );
-    await db.saveMerchant(newMerchant);
+    const res = await db.saveMerchant(newMerchant);
+    if (res?.merchant) {
+      setCurrentMerchant({ ...res.merchant });
+      setAllMerchants((prev) =>
+        prev.map((m) => (m.id === res.merchant!.id || m.slug === res.merchant!.slug ? res.merchant! : m))
+      );
+    }
   };
 
   const refreshMerchantData = async () => {

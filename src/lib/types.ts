@@ -99,6 +99,7 @@ export interface Merchant {
   address?: string; // Localisation / adresse ou lien Google Maps
   latitude?: number;
   longitude?: number;
+  proximity_notification_message?: string;
   phone: string;
   email?: string;
   password?: string;

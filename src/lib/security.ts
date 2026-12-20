@@ -72,6 +72,7 @@ export const merchantSchema = z.object({
   social_maps: z.string().optional(),
   google_review_reward_enabled: z.boolean().optional(),
   google_review_reward_bonus: z.number().optional(),
+  proximity_notification_message: z.string().max(160).optional(),
 });
 
 export const customerCardSchema = z.object({
@@ -99,6 +100,7 @@ export const loyaltyProgramSchema = z.object({
   social_maps: z.string().optional(),
   google_review_reward_enabled: z.boolean().optional(),
   google_review_reward_bonus: z.number().optional(),
+  proximity_notification_message: z.string().max(160).optional(),
 });
 
 export const personalizedOfferSchema = z.object({

@@ -505,8 +505,14 @@ class FidelityDatabase {
           const m = data.merchant || this.getMerchantById(data.card.merchant_id) || null;
           const rawProg = data.program || (m ? this.getProgramByMerchantId(m.id) : null);
           const p = unpackProgram(rawProg) || rawProg;
-          const rawOffers: PersonalizedOffer[] =
-            Array.isArray(data.offers) && data.offers.length > 0 ? data.offers : this.getOffersForCard(data.card);
+          const rawOffers: PersonalizedOffer[] = Array.isArray(data.offers)
+            ? data.offers
+            : this.getOffersForCard(data.card);
+          if (Array.isArray(data.offers) && m) {
+            const allCachedOffers = this.getStorage<PersonalizedOffer[]>('offers', []);
+            const otherMerchantOffers = allCachedOffers.filter((o) => o.merchant_id !== m.id);
+            this.setStorage('offers', [...data.offers, ...otherMerchantOffers]);
+          }
           return {
             card: data.card,
             merchant: m,
@@ -577,11 +583,20 @@ class FidelityDatabase {
     this.setStorage('merchants', list);
   }
 
-  saveMerchant(merchant: Merchant): void {
+  async saveMerchant(merchant: Merchant): Promise<{ success: boolean; merchant?: Merchant; error?: string }> {
     const fixed: Merchant = { ...merchant, id: toValidUuid(merchant.id) };
     this.saveMerchantLocalOnly(fixed);
     const program = this.getProgramByMerchantId(fixed.id);
-    postApiDb({ action: 'save_merchant', merchant: fixed, program });
+    const res = await postApiDb({ action: 'save_merchant', merchant: fixed, program });
+    if (res && res.success && res.merchant) {
+      this.saveMerchantLocalOnly(res.merchant);
+      return { success: true, merchant: res.merchant };
+    }
+    return {
+      success: Boolean(res?.success),
+      merchant: fixed,
+      error: res?.error,
+    };
   }
 
   async registerMerchantAsync(merchant: Merchant): Promise<Merchant> {

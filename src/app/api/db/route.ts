@@ -1,6 +1,9 @@
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { syncGoogleWalletCardBalance, syncGoogleWalletLoyaltyClass } from '@/lib/googleWallet';
+import {
+  syncGoogleWalletAllMerchantCards,
+  syncGoogleWalletCardBalance,
+} from '@/lib/googleWallet';
 import {
   Schemas,
   sanitizeString,
@@ -374,6 +377,7 @@ function sanitizeMerchantForPublicCustomer(m: any) {
     address: sanitizeString(m.address || '', 200),
     latitude: typeof m.latitude === 'number' && Number.isFinite(m.latitude) ? m.latitude : undefined,
     longitude: typeof m.longitude === 'number' && Number.isFinite(m.longitude) ? m.longitude : undefined,
+    proximity_notification_message: sanitizeString(m.proximity_notification_message || '', 160),
     logo_url: m.logo_url || '',
     social_instagram: sanitizeSafeUrl(m.social_instagram || ''),
     social_facebook: sanitizeSafeUrl(m.social_facebook || ''),
@@ -450,7 +454,8 @@ function packMerchantForDb(m: any) {
     Number.isFinite(latRaw) && Number.isFinite(lngRaw) && latRaw >= -90 && latRaw <= 90 && lngRaw >= -180 && lngRaw <= 180
       ? { lat: Number(latRaw.toFixed(6)), lng: Number(lngRaw.toFixed(6)) }
       : undefined;
-  const metaObj = { pass, email, address, ...(geo ? { geo } : {}), socials, quotas };
+  const pmsg = sanitizeString(m.proximity_notification_message || '', 160);
+  const metaObj = { pass, email, address, ...(geo ? { geo } : {}), ...(pmsg ? { pmsg } : {}), socials, quotas };
   const packedLogo = `__AUTH__:${encodeURIComponent(JSON.stringify(metaObj))}:::${rawLogo}`;
 
   const cleanSlug = String(m.slug || '')
@@ -516,6 +521,7 @@ function unpackMerchantFromDb(row: any) {
     row.longitude !== undefined && row.longitude !== null && Number.isFinite(Number(row.longitude))
       ? Number(row.longitude)
       : undefined;
+  let proximity_notification_message = sanitizeString(row.proximity_notification_message || '', 160);
   let reset_token_hash = '';
   let reset_token_exp = 0;
 
@@ -529,6 +535,7 @@ function unpackMerchantFromDb(row: any) {
         if (parsed.pass) password = parsed.pass;
         if (parsed.email) email = parsed.email;
         if (parsed.address) address = parsed.address;
+        if (parsed.pmsg !== undefined) proximity_notification_message = sanitizeString(String(parsed.pmsg || ''), 160);
         if (parsed.geo && Number.isFinite(Number(parsed.geo.lat)) && Number.isFinite(Number(parsed.geo.lng))) {
           latitude = Number(parsed.geo.lat);
           longitude = Number(parsed.geo.lng);
@@ -579,6 +586,7 @@ function unpackMerchantFromDb(row: any) {
     address,
     latitude,
     longitude,
+    proximity_notification_message,
     logo_url,
     social_instagram,
     social_facebook,
@@ -1119,7 +1127,9 @@ export async function GET(req: NextRequest) {
     const safeMerchant = sanitizeMerchantForPublicCustomer(merchant);
     const claimedGoogle =
       Array.isArray(txRows) && txRows.some((t: any) => t.action_type === 'GOOGLE_REVIEW_BONUS');
-    const unpackedOffers = Array.isArray(oRows) ? oRows.map(unpackOfferFromDb) : [];
+    const unpackedOffers = Array.isArray(oRows)
+      ? oRows.filter((o: any) => !o?.deleted_at).map(unpackOfferFromDb)
+      : [];
 
     const annotatedList = annotateCardsForMerchant(
       Array.isArray(allMerchantCards) && allMerchantCards.length > 0 ? allMerchantCards : [card],
@@ -1144,7 +1154,12 @@ export async function GET(req: NextRequest) {
         program,
         offers: unpackedOffers,
       },
-      { status: 200 }
+      {
+        status: 200,
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+        },
+      }
     );
   }
 
@@ -2067,16 +2082,30 @@ export async function POST(req: NextRequest) {
       }
 
       if (existingM) {
-        if (savedProg) {
-          void syncGoogleWalletLoyaltyClass({ merchant: unpacked, program: savedProg }).catch(() => {});
-        } else {
-          void sbSelect('loyalty_programs', `merchant_id=eq.${encodeURIComponent(dbMerchant.id)}&limit=1`)
-            .then((pRows) => {
-              const progObj = Array.isArray(pRows) && pRows.length > 0 ? unpackProgramFromDb(pRows[0]) : null;
-              return syncGoogleWalletLoyaltyClass({ merchant: unpacked, program: progObj });
-            })
-            .catch(() => {});
-        }
+        void Promise.all([
+          savedProg
+            ? Promise.resolve([savedProg])
+            : sbSelect('loyalty_programs', `merchant_id=eq.${encodeURIComponent(dbMerchant.id)}&limit=1`),
+          sbSelect('customer_cards', `merchant_id=eq.${encodeURIComponent(dbMerchant.id)}`),
+          sbSelect(
+            'personalized_offers',
+            `merchant_id=eq.${encodeURIComponent(dbMerchant.id)}&is_active=eq.true&order=created_at.desc`
+          ),
+        ])
+          .then(([pRows, cRows, oRows]) => {
+            const progObj = savedProg || (Array.isArray(pRows) && pRows.length > 0 ? unpackProgramFromDb(pRows[0]) : null);
+            const cardsList = Array.isArray(cRows) ? cRows : [];
+            const activeOffers = Array.isArray(oRows)
+              ? oRows.filter((o: any) => !o?.deleted_at).map(unpackOfferFromDb)
+              : [];
+            return syncGoogleWalletAllMerchantCards({
+              merchant: unpacked,
+              program: progObj,
+              cards: cardsList,
+              offers: activeOffers,
+            });
+          })
+          .catch(() => {});
       }
 
       const freshToken = !isOwnerAdmin
@@ -2121,11 +2150,27 @@ export async function POST(req: NextRequest) {
       const returnedRow = Array.isArray(pRes.data) && pRes.data[0] ? pRes.data[0] : dbProg;
       const unpackedProg = unpackProgramFromDb(returnedRow);
       if (pRes.ok) {
-        void sbSelect('merchants', `id=eq.${encodeURIComponent(mUuid)}&limit=1`)
-          .then((mRows) => {
+        void Promise.all([
+          sbSelect('merchants', `id=eq.${encodeURIComponent(mUuid)}&limit=1`),
+          sbSelect('customer_cards', `merchant_id=eq.${encodeURIComponent(mUuid)}`),
+          sbSelect(
+            'personalized_offers',
+            `merchant_id=eq.${encodeURIComponent(mUuid)}&is_active=eq.true&order=created_at.desc`
+          ),
+        ])
+          .then(([mRows, cRows, oRows]) => {
             const mObj = Array.isArray(mRows) && mRows.length > 0 ? unpackMerchantFromDb(mRows[0]) : null;
             if (mObj) {
-              return syncGoogleWalletLoyaltyClass({ merchant: mObj, program: unpackedProg });
+              const cardsList = Array.isArray(cRows) ? cRows : [];
+              const activeOffers = Array.isArray(oRows)
+                ? oRows.filter((o: any) => !o?.deleted_at).map(unpackOfferFromDb)
+                : [];
+              return syncGoogleWalletAllMerchantCards({
+                merchant: mObj,
+                program: unpackedProg,
+                cards: cardsList,
+                offers: activeOffers,
+              });
             }
           })
           .catch(() => {});
@@ -2486,6 +2531,30 @@ export async function POST(req: NextRequest) {
 
       const oRes = await sbUpsert('personalized_offers', dbOffer, 'id');
       const savedRow = Array.isArray(oRes.data) && oRes.data[0] ? oRes.data[0] : dbOffer;
+      if (oRes.ok && unpackedM) {
+        void Promise.all([
+          sbSelect('loyalty_programs', `merchant_id=eq.${encodeURIComponent(dbOffer.merchant_id)}&limit=1`),
+          sbSelect('customer_cards', `merchant_id=eq.${encodeURIComponent(dbOffer.merchant_id)}`),
+          sbSelect(
+            'personalized_offers',
+            `merchant_id=eq.${encodeURIComponent(dbOffer.merchant_id)}&is_active=eq.true&order=created_at.desc`
+          ),
+        ])
+          .then(([pRows, cRows, oRows]) => {
+            const progObj = Array.isArray(pRows) && pRows.length > 0 ? unpackProgramFromDb(pRows[0]) : null;
+            const cardsList = Array.isArray(cRows) ? cRows : [];
+            const activeOffers = Array.isArray(oRows)
+              ? oRows.filter((o: any) => !o?.deleted_at).map(unpackOfferFromDb)
+              : [];
+            return syncGoogleWalletAllMerchantCards({
+              merchant: unpackedM,
+              program: progObj,
+              cards: cardsList,
+              offers: activeOffers,
+            });
+          })
+          .catch(() => {});
+      }
       return NextResponse.json({
         success: oRes.ok,
         offer: unpackOfferFromDb(savedRow),
@@ -2593,6 +2662,7 @@ export async function POST(req: NextRequest) {
         );
       }
       let deletedCount = 0;
+      const touchedMerchantIds = new Set<string>();
       const nowIso = new Date().toISOString();
       for (const rawId of rawIds) {
         const oUuid = ensureUuid(rawId);
@@ -2600,11 +2670,39 @@ export async function POST(req: NextRequest) {
         const target = Array.isArray(rows) && rows[0] ? rows[0] : null;
         if (!target || !canAccessMerchant(session, target.merchant_id)) continue;
         const patchRes = await sbRequest(`personalized_offers?id=eq.${encodeURIComponent(oUuid)}`, 'PATCH', {
+          is_active: false,
           deleted_at: nowIso,
           deleted_by: session?.user?.id || 'unknown',
         });
-        if (patchRes.ok) deletedCount += 1;
+        if (patchRes.ok) {
+          deletedCount += 1;
+          if (target.merchant_id) touchedMerchantIds.add(target.merchant_id);
+        }
       }
+      touchedMerchantIds.forEach((mId) => {
+        void Promise.all([
+          sbSelect('merchants', `id=eq.${encodeURIComponent(mId)}&limit=1`),
+          sbSelect('loyalty_programs', `merchant_id=eq.${encodeURIComponent(mId)}&limit=1`),
+          sbSelect('customer_cards', `merchant_id=eq.${encodeURIComponent(mId)}`),
+          sbSelect('personalized_offers', `merchant_id=eq.${encodeURIComponent(mId)}&is_active=eq.true&order=created_at.desc`),
+        ])
+          .then(([mRows, pRows, cRows, oRows]) => {
+            const mObj = Array.isArray(mRows) && mRows[0] ? unpackMerchantFromDb(mRows[0]) : null;
+            if (!mObj) return;
+            const progObj = Array.isArray(pRows) && pRows[0] ? unpackProgramFromDb(pRows[0]) : null;
+            const cardsList = Array.isArray(cRows) ? cRows : [];
+            const activeOffers = Array.isArray(oRows)
+              ? oRows.filter((o: any) => !o?.deleted_at).map(unpackOfferFromDb)
+              : [];
+            return syncGoogleWalletAllMerchantCards({
+              merchant: mObj,
+              program: progObj,
+              cards: cardsList,
+              offers: activeOffers,
+            });
+          })
+          .catch(() => {});
+      });
       await recordDeletionAudit({
         tableName: 'personalized_offers',
         recordId: rawIds.slice(0, 5).join(','),
@@ -2658,12 +2756,38 @@ export async function POST(req: NextRequest) {
 
       // Soft-delete par défaut (corbeille récupérable)
       let res = await sbRequest(`personalized_offers?id=eq.${encodeURIComponent(oUuid)}`, 'PATCH', {
+        is_active: false,
         deleted_at: new Date().toISOString(),
         deleted_by: session?.user?.id || 'unknown',
       });
       if (!res.ok) {
         // Fallback compatibilité si la migration soft-delete n'a pas encore été exécutée en base
         res = await sbRequest(`personalized_offers?id=eq.${encodeURIComponent(oUuid)}`, 'DELETE');
+      }
+      if (res.ok && targetOffer.merchant_id) {
+        const mId = targetOffer.merchant_id;
+        void Promise.all([
+          sbSelect('merchants', `id=eq.${encodeURIComponent(mId)}&limit=1`),
+          sbSelect('loyalty_programs', `merchant_id=eq.${encodeURIComponent(mId)}&limit=1`),
+          sbSelect('customer_cards', `merchant_id=eq.${encodeURIComponent(mId)}`),
+          sbSelect('personalized_offers', `merchant_id=eq.${encodeURIComponent(mId)}&is_active=eq.true&order=created_at.desc`),
+        ])
+          .then(([mRows, pRows, cRows, oRows]) => {
+            const mObj = Array.isArray(mRows) && mRows[0] ? unpackMerchantFromDb(mRows[0]) : null;
+            if (!mObj) return;
+            const progObj = Array.isArray(pRows) && pRows[0] ? unpackProgramFromDb(pRows[0]) : null;
+            const cardsList = Array.isArray(cRows) ? cRows : [];
+            const activeOffers = Array.isArray(oRows)
+              ? oRows.filter((o: any) => !o?.deleted_at).map(unpackOfferFromDb)
+              : [];
+            return syncGoogleWalletAllMerchantCards({
+              merchant: mObj,
+              program: progObj,
+              cards: cardsList,
+              offers: activeOffers,
+            });
+          })
+          .catch(() => {});
       }
       await recordDeletionAudit({
         tableName: 'personalized_offers',

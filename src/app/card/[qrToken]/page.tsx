@@ -2,6 +2,7 @@
 
 import { soundFX } from '@/lib/sound';
 import { getPublicOrigin } from '@/lib/url';
+import { formatProximityMessage, shouldTriggerProximityAlert } from '@/lib/proximity';
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams } from 'next/navigation';
@@ -278,8 +279,71 @@ export default function CustomerCardPage() {
     const interval = setInterval(() => {
       loadCardLive(false);
     }, 5000);
-    return () => clearInterval(interval);
+    const handleResume = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        loadCardLive(false);
+      }
+    };
+    window.addEventListener('focus', handleResume);
+    document.addEventListener('visibilitychange', handleResume);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', handleResume);
+      document.removeEventListener('visibilitychange', handleResume);
+    };
   }, [qrToken]);
+
+  // Surveillance de proximité GPS (geofencing PWA ~200m) avec message personnalisé du commerce
+  useEffect(() => {
+    if (
+      typeof window === 'undefined' ||
+      !merchant ||
+      typeof merchant.latitude !== 'number' ||
+      typeof merchant.longitude !== 'number' ||
+      !Number.isFinite(merchant.latitude) ||
+      !Number.isFinite(merchant.longitude) ||
+      !('geolocation' in navigator) ||
+      notifPermission !== 'granted'
+    ) {
+      return;
+    }
+
+    const storeLat = merchant.latitude;
+    const storeLng = merchant.longitude;
+    const storageKey = `fidelitydz_proximity_last_${merchant.id}`;
+
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const lastTriggeredAtMs = Number(localStorage.getItem(storageKey) || '0');
+        const check = shouldTriggerProximityAlert({
+          userLat: pos.coords.latitude,
+          userLng: pos.coords.longitude,
+          storeLat,
+          storeLng,
+          lastTriggeredAtMs,
+        });
+        if (check.shouldTrigger) {
+          localStorage.setItem(storageKey, String(Date.now()));
+          const body = formatProximityMessage(
+            merchant.proximity_notification_message,
+            merchant.business_name,
+            isAr
+          );
+          triggerPhoneNotification(
+            `📍 ${merchant.business_name}`,
+            body,
+            `proximity-${merchant.id}-${Math.floor(Date.now() / 60000)}`
+          );
+        }
+      },
+      () => {},
+      { enableHighAccuracy: false, maximumAge: 60000, timeout: 10000 }
+    );
+
+    return () => {
+      navigator.geolocation.clearWatch(watchId);
+    };
+  }, [merchant?.id, merchant?.latitude, merchant?.longitude, merchant?.proximity_notification_message, merchant?.business_name, notifPermission, isAr]);
 
   useEffect(() => {
     if (typeof document === 'undefined' || !card || !merchant) return;
@@ -289,8 +353,11 @@ export default function CustomerCardPage() {
       link.rel = 'manifest';
       document.head.appendChild(link);
     }
-    const iconUrl = `/api/icon?token=${encodeURIComponent(card.qr_token)}`;
-    link.href = `/api/manifest?token=${encodeURIComponent(card.qr_token)}&name=${encodeURIComponent(merchant.business_name)}`;
+    const brandVer = encodeURIComponent(
+      `${merchant.business_name}|${program?.primary_color || ''}|${program?.background_color || ''}|${(merchant.logo_url || '').length}`
+    );
+    const iconUrl = `/api/icon?token=${encodeURIComponent(card.qr_token)}&v=${brandVer}`;
+    link.href = `/api/manifest?token=${encodeURIComponent(card.qr_token)}&name=${encodeURIComponent(merchant.business_name)}&v=${brandVer}`;
     document.title = merchant.business_name;
     document.querySelectorAll("link[rel='apple-touch-icon'], link[rel='icon']").forEach((el) => el.remove());
     const appleLink = document.createElement('link');

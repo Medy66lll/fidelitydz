@@ -16,7 +16,6 @@ import {
   MessageCircle,
   Clock,
   Sparkles,
-  Cake,
 } from 'lucide-react';
 
 export default function CustomersPage() {
@@ -74,13 +73,6 @@ export default function CustomersPage() {
     const cardUrl = `${getPublicOrigin()}/card/${card.qr_token}`;
     const storeName = currentMerchant?.business_name || 'notre établissement';
     const msg = `Bonjour ${card.customer_name} 👋 !\n\nCela fait un petit moment qu'on ne vous a pas vu chez *${storeName}*. Pour votre prochain passage cette semaine, présentez votre carte digitale en caisse pour profiter de vos avantages fidélité !\n\n📲 Votre carte VIP (${card.stamps_balance}/${program?.stamps_required || 10} tampons) :\n${cardUrl}`;
-    return `https://wa.me/${toWhatsAppPhone(card.customer_phone)}?text=${encodeURIComponent(msg)}`;
-  };
-
-  const getBirthdayWhatsAppUrl = (card: CustomerCard) => {
-    const cardUrl = `${getPublicOrigin()}/card/${card.qr_token}`;
-    const storeName = currentMerchant?.business_name || 'notre établissement';
-    const msg = `🎉 Joyeux Anniversaire / Bonne Fête ${card.customer_name} ! 🎂\n\nToute l'équipe de *${storeName}* vous souhaite le meilleur et vous réserve une surprise fidélité lors de votre prochain passage en boutique !\n\n🎁 Ouvrir ma carte de fidélité :\n${cardUrl}`;
     return `https://wa.me/${toWhatsAppPhone(card.customer_phone)}?text=${encodeURIComponent(msg)}`;
   };
 
@@ -322,16 +314,6 @@ export default function CustomersPage() {
                         >
                           <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
                           <span>{isInactive30d ? 'Relancer (+30j)' : 'WhatsApp'}</span>
-                        </a>
-                        <a
-                          href={getBirthdayWhatsAppUrl(card)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-bold transition"
-                          title="Envoyer une offre Anniversaire / Fête sur WhatsApp"
-                        >
-                          <Cake className="w-3.5 h-3.5 text-amber-600" />
-                          <span>Anniv / Fête</span>
                         </a>
                         {hasReward && (
                           <a

@@ -5,6 +5,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useMerchant } from '@/context/MerchantContext';
 import LoyaltyPassSimulator from '@/components/LoyaltyPassSimulator';
 import { LoyaltyProgram, Merchant, RewardTier } from '@/lib/types';
+import { formatProximityMessage } from '@/lib/proximity';
 import {
   CheckCircle2,
   Save,
@@ -18,6 +19,7 @@ import {
   Clock,
   MapPin,
   Crosshair,
+  BellRing,
 } from 'lucide-react';
 
 export default function LoyaltyStudioPage() {
@@ -42,6 +44,8 @@ export default function LoyaltyStudioPage() {
   const [socialMaps, setSocialMaps] = useState('');
   const [latitude, setLatitude] = useState('');
   const [longitude, setLongitude] = useState('');
+  const [proximityNotificationMessage, setProximityNotificationMessage] = useState('');
+  const [proximityTestNotice, setProximityTestNotice] = useState('');
   const [geoLoading, setGeoLoading] = useState(false);
   const [geoError, setGeoError] = useState('');
   const [googleReviewRewardEnabled, setGoogleReviewRewardEnabled] = useState(false);
@@ -82,6 +86,7 @@ export default function LoyaltyStudioPage() {
           ? String(currentMerchant.longitude)
           : ''
       );
+      setProximityNotificationMessage(currentMerchant.proximity_notification_message || '');
       setGoogleReviewRewardEnabled(Boolean(currentMerchant.google_review_reward_enabled));
       setGoogleReviewRewardBonus(Number(currentMerchant.google_review_reward_bonus || 1));
       setCashierPin(currentMerchant.cashier_pin || '');
@@ -193,6 +198,39 @@ export default function LoyaltyStudioPage() {
     );
   };
 
+  const handleTestProximityNotification = async () => {
+    const storeName = currentMerchant?.business_name || 'Votre commerce';
+    const previewBody = formatProximityMessage(proximityNotificationMessage, storeName, isAr);
+    const title = `📍 ${storeName}`;
+
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      let perm = Notification.permission;
+      if (perm === 'default') {
+        try {
+          perm = await Notification.requestPermission();
+        } catch {}
+      }
+      if (perm === 'granted') {
+        try {
+          new Notification(title, { body: previewBody, tag: 'proximity-test-' + Date.now() });
+          setProximityTestNotice(
+            isAr
+              ? `تم إرسال إشعار تجريبي: "${previewBody}"`
+              : `Notification test envoyée : « ${previewBody} »`
+          );
+          setTimeout(() => setProximityTestNotice(''), 5000);
+          return;
+        } catch {}
+      }
+    }
+    setProximityTestNotice(
+      isAr
+        ? `معاينة الإشعار: "${previewBody}"`
+        : `Aperçu de l'alerte (activez les notifications navigateur pour l'essai natif) : « ${previewBody} »`
+    );
+    setTimeout(() => setProximityTestNotice(''), 6000);
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentMerchant || !program || isSaving) return;
@@ -240,6 +278,7 @@ export default function LoyaltyStudioPage() {
         social_maps: socialMaps.trim(),
         latitude: hasValidGeo ? parsedLat : undefined,
         longitude: hasValidGeo ? parsedLng : undefined,
+        proximity_notification_message: proximityNotificationMessage.trim().slice(0, 160),
         google_review_reward_enabled: googleReviewRewardEnabled,
         google_review_reward_bonus: Number(googleReviewRewardBonus) || 1,
         cashier_pin: cashierPin.trim(),
@@ -866,18 +905,83 @@ export default function LoyaltyStudioPage() {
                   <span>{geoError}</span>
                 </p>
               )}
+
+              {/* Message de notification de proximité personnalisable */}
+              <div className="pt-3 border-t border-slate-200/80 space-y-2">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <label className="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
+                    <BellRing className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>
+                      {isAr
+                        ? 'رسالة الإشعار عند اقتراب الزبون من المحل'
+                        : 'Message de notification à l’approche du magasin'}
+                    </span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleTestProximityNotification}
+                    className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition-colors"
+                  >
+                    <BellRing className="w-3 h-3 text-emerald-400" />
+                    <span>{isAr ? 'تجربة الإشعار' : 'Tester la notification'}</span>
+                  </button>
+                </div>
+                <textarea
+                  aria-label="Message de notification de proximité"
+                  rows={2}
+                  maxLength={160}
+                  placeholder={
+                    isAr
+                      ? 'مثال: أنت بالقرب من {commerce}! أظهر بطاقتك واكسب نقاطاً مجانية.'
+                      : 'Ex: Vous passez près de {commerce} ! Présentez votre carte fidélité pour cumuler vos avantages.'
+                  }
+                  value={proximityNotificationMessage}
+                  onChange={(e) => setProximityNotificationMessage(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-xl py-2 px-3 text-xs outline-none focus:border-emerald-500 resize-none"
+                />
+                <div className="flex items-center justify-between text-[10px] text-slate-500">
+                  <span>
+                    {isAr
+                      ? 'استخدم {commerce} لإدراج اسم محلك تلقائياً.'
+                      : 'Astuce : utilisez {commerce} pour insérer automatiquement le nom de votre boutique.'}
+                  </span>
+                  <span className="font-mono">{proximityNotificationMessage.length}/160</span>
+                </div>
+                {proximityTestNotice && (
+                  <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-800">
+                    {proximityTestNotice}
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <span className="text-lg">⭐</span>
                   <div>
-                    <span className="text-xs font-bold text-slate-900 block">
-                      {isAr
-                        ? 'مكافأة الزبائن عند تقييم المحل على Google Maps'
-                        : 'Récompenser les avis Google Maps (+ Tampons / Points)'}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-slate-900">
+                        {isAr
+                          ? 'مكافأة الزبائن عند تقييم المحل على Google Maps'
+                          : 'Récompenser les avis Google Maps (+ Tampons / Points)'}
+                      </span>
+                      <span
+                        className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                          googleReviewRewardEnabled
+                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                            : 'bg-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {googleReviewRewardEnabled
+                          ? isAr
+                            ? 'مفعّل'
+                            : 'Activé'
+                          : isAr
+                          ? 'معطّل'
+                          : 'Désactivé'}
+                      </span>
+                    </div>
                     <span className="text-[11px] text-slate-600 block">
                       {isAr
                         ? 'يحصل الزبون على مكافأة فورية في بطاقته عند الضغط على زر تقييم محلك.'
@@ -885,13 +989,22 @@ export default function LoyaltyStudioPage() {
                     </span>
                   </div>
                 </div>
-                <input
-                  aria-label="Activer bonus Google Maps"
-                  type="checkbox"
-                  checked={googleReviewRewardEnabled}
-                  onChange={(e) => setGoogleReviewRewardEnabled(e.target.checked)}
-                  className="w-4 h-4 accent-emerald-500 cursor-pointer"
-                />
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={googleReviewRewardEnabled}
+                  aria-label="Activer ou désactiver le bonus avis Google Maps"
+                  onClick={() => setGoogleReviewRewardEnabled((prev) => !prev)}
+                  className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 ${
+                    googleReviewRewardEnabled ? 'bg-emerald-500' : 'bg-slate-300'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                      googleReviewRewardEnabled ? 'translate-x-5 rtl:-translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
               </div>
 
               {googleReviewRewardEnabled && (
