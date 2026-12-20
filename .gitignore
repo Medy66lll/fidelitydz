@@ -35,9 +35,25 @@ yarn-error.log*
 next-env.d.ts
 scratch/
 
-# Local Marketing & Video Assets (Keep on local PC, not in git/Vercel)
+# Local Marketing, AI Skills & Video Assets (Keep on local PC, not in git/Vercel)
 public/instagram/
 video_production_5styles/
-.agents/skills/
+.agents/
+.claude/
+.gemini/
+instagram_assets/
+skills-lock.json
+Assets/
+Blender_Projects/
+Creative_Strategy/
+Exports/
+FidelityDZ_Brand/
+Research_Competitors/
+Scripts_Darija/
+Videos/
+docs/
+fidelitydz-lavage-reel/
+instagram_program_v2/
+instagram_program_v3/
 
 

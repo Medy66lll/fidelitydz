@@ -19,8 +19,11 @@ interface MerchantContextType {
   switchMerchant: (slugOrId: string) => void;
   loginMerchantSession: (merchant: Merchant) => void;
   logoutMerchantSession: () => void;
-  updateProgram: (newProg: LoyaltyProgram) => Promise<void>;
-  updateMerchant: (newMerchant: Merchant) => Promise<void>;
+  updateProgram: (newProg: LoyaltyProgram) => Promise<{ success: boolean; error?: string }>;
+  updateMerchant: (
+    newMerchant: Merchant,
+    newProg?: LoyaltyProgram | null
+  ) => Promise<{ success: boolean; error?: string }>;
   allMerchants: Merchant[];
 }
 
@@ -207,25 +210,27 @@ export function MerchantProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateProgram = async (newProg: LoyaltyProgram) => {
-    setProgram({ ...newProg });
     const res = await db.saveProgramAsync(newProg);
-    if (res?.program) {
+    if (res?.success && res?.program) {
       setProgram({ ...res.program });
+      return { success: true };
     }
+    return { success: false, error: (res as { error?: string } | null)?.error || 'Échec de sauvegarde du programme.' };
   };
 
-  const updateMerchant = async (newMerchant: Merchant) => {
-    setCurrentMerchant({ ...newMerchant });
-    setAllMerchants((prev) =>
-      prev.map((m) => (m.id === newMerchant.id || m.slug === newMerchant.slug ? newMerchant : m))
-    );
-    const res = await db.saveMerchant(newMerchant);
-    if (res?.merchant) {
+  const updateMerchant = async (newMerchant: Merchant, newProg?: LoyaltyProgram | null) => {
+    const res = await db.saveMerchant(newMerchant, newProg);
+    if (res?.success && res?.merchant) {
       setCurrentMerchant({ ...res.merchant });
       setAllMerchants((prev) =>
         prev.map((m) => (m.id === res.merchant!.id || m.slug === res.merchant!.slug ? res.merchant! : m))
       );
+      if (res.program) {
+        setProgram({ ...res.program });
+      }
+      return { success: true };
     }
+    return { success: false, error: res?.error || 'Échec de sauvegarde du commerce.' };
   };
 
   const refreshMerchantData = async () => {

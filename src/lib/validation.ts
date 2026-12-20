@@ -25,7 +25,7 @@ export function sanitizeString(input: unknown, maxLength = 250): string {
     .slice(0, maxLength);
 }
 
-export function sanitizeSafeUrl(input: unknown, maxLength = 300): string {
+export function sanitizeSafeUrl(input: unknown, maxLength = 1000): string {
   if (typeof input !== 'string') return '';
   const trimmed = input.trim().slice(0, maxLength);
   if (!trimmed) return '';
@@ -300,8 +300,12 @@ export function validateBase64ImageServer(
     };
   }
 
-  if (/^https:\/\/[^\s<>"']+$/i.test(trimmed)) {
-    return { success: true, data: trimmed.slice(0, 500) };
+  if (/^https?:\/\/[^\s<>"']+$/i.test(trimmed)) {
+    return { success: true, data: trimmed.slice(0, 1000) };
+  }
+
+  if (/^\/[a-zA-Z0-9._/-]+\.(png|jpe?g|webp)$/i.test(trimmed)) {
+    return { success: true, data: trimmed.slice(0, 300) };
   }
 
   const match = /^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=\s]+)$/i.exec(trimmed);

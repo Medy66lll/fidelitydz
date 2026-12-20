@@ -24,7 +24,7 @@ import {
 
 export default function LoyaltyStudioPage() {
   const { t, language } = useLanguage();
-  const { currentMerchant, program, updateProgram, updateMerchant } = useMerchant();
+  const { currentMerchant, program, updateMerchant } = useMerchant();
   const isAr = language === 'ar';
 
   const [programType, setProgramType] = useState<'STAMPS' | 'POINTS'>('STAMPS');
@@ -54,6 +54,7 @@ export default function LoyaltyStudioPage() {
   const [cashierPin, setCashierPin] = useState('');
   const [scanCooldownMinutes, setScanCooldownMinutes] = useState(15);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -70,12 +71,17 @@ export default function LoyaltyStudioPage() {
       setBackgroundColor(program.background_color || '#0F172A');
       setRewardTiers(Array.isArray(program.reward_tiers) ? program.reward_tiers : []);
     }
+  }, [program]);
+
+  useEffect(() => {
     if (currentMerchant) {
       setLogoUrl(currentMerchant.logo_url || '');
       setSocialInstagram(currentMerchant.social_instagram || '');
       setSocialFacebook(currentMerchant.social_facebook || '');
       setSocialTiktok(currentMerchant.social_tiktok || '');
-      setSocialMaps(currentMerchant.social_maps || currentMerchant.address || '');
+      setSocialMaps(
+        currentMerchant.social_maps !== undefined ? currentMerchant.social_maps : currentMerchant.address || ''
+      );
       setLatitude(
         typeof currentMerchant.latitude === 'number' && Number.isFinite(currentMerchant.latitude)
           ? String(currentMerchant.latitude)
@@ -92,7 +98,7 @@ export default function LoyaltyStudioPage() {
       setCashierPin(currentMerchant.cashier_pin || '');
       setScanCooldownMinutes(Number(currentMerchant.scan_cooldown_minutes ?? 15));
     }
-  }, [program, currentMerchant]);
+  }, [currentMerchant]);
 
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -236,6 +242,8 @@ export default function LoyaltyStudioPage() {
     if (!currentMerchant || !program || isSaving) return;
 
     setIsSaving(true);
+    setSaveError('');
+    setSavedSuccess(false);
     try {
       const updatedProg: LoyaltyProgram = {
         ...program,
@@ -255,7 +263,6 @@ export default function LoyaltyStudioPage() {
         google_review_reward_bonus: Number(googleReviewRewardBonus) || 1,
         reward_tiers: rewardTiers,
       };
-      await updateProgram(updatedProg);
 
       const parsedLat = latitude.trim() !== '' ? Number(latitude.trim()) : undefined;
       const parsedLng = longitude.trim() !== '' ? Number(longitude.trim()) : undefined;
@@ -284,12 +291,25 @@ export default function LoyaltyStudioPage() {
         cashier_pin: cashierPin.trim(),
         scan_cooldown_minutes: Number(scanCooldownMinutes ?? 15),
       };
-      await updateMerchant(updatedMerchant);
+
+      // Sauvegarde atomique du commerce + programme en un seul appel serveur
+      const saveRes = await updateMerchant(updatedMerchant, updatedProg);
+      if (!saveRes.success) {
+        setSaveError(
+          saveRes.error ||
+            (isAr
+              ? 'تعذر حفظ التعديلات. يرجى إعادة تسجيل الدخول والمحاولة مجدداً.'
+              : 'Impossible d’enregistrer les modifications. Vérifiez votre connexion ou reconnectez-vous.')
+        );
+        return;
+      }
 
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 3000);
     } catch {
-      // Erreur réseau gérée gracieusement
+      setSaveError(
+        isAr ? 'حدث خطأ في الاتصال بالخادم.' : 'Erreur réseau lors de la sauvegarde.'
+      );
     } finally {
       setIsSaving(false);
     }
@@ -1039,6 +1059,13 @@ export default function LoyaltyStudioPage() {
               )}
             </div>
           </div>
+
+          {saveError && (
+            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <span>{saveError}</span>
+            </div>
+          )}
 
           <div className="pt-4 border-t border-slate-100 flex justify-end">
             <button

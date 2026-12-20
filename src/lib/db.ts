@@ -583,19 +583,30 @@ class FidelityDatabase {
     this.setStorage('merchants', list);
   }
 
-  async saveMerchant(merchant: Merchant): Promise<{ success: boolean; merchant?: Merchant; error?: string }> {
+  async saveMerchant(
+    merchant: Merchant,
+    programOverride?: LoyaltyProgram | null
+  ): Promise<{ success: boolean; merchant?: Merchant; program?: LoyaltyProgram; error?: string }> {
     const fixed: Merchant = { ...merchant, id: toValidUuid(merchant.id) };
-    this.saveMerchantLocalOnly(fixed);
-    const program = this.getProgramByMerchantId(fixed.id);
+    const program = programOverride || this.getProgramByMerchantId(fixed.id);
     const res = await postApiDb({ action: 'save_merchant', merchant: fixed, program });
-    if (res && res.success && res.merchant) {
-      this.saveMerchantLocalOnly(res.merchant);
-      return { success: true, merchant: res.merchant };
+    if (res && res.success) {
+      const savedMerchant = res.merchant || fixed;
+      this.saveMerchantLocalOnly(savedMerchant);
+      if (res.program) {
+        this.saveProgramLocalOnly(unpackProgram(res.program) || res.program);
+      } else if (programOverride) {
+        this.saveProgramLocalOnly(programOverride);
+      }
+      return {
+        success: true,
+        merchant: savedMerchant,
+        program: res.program ? unpackProgram(res.program) || res.program : programOverride || undefined,
+      };
     }
     return {
-      success: Boolean(res?.success),
-      merchant: fixed,
-      error: res?.error,
+      success: false,
+      error: res?.error || 'Impossible d’enregistrer les modifications sur le serveur.',
     };
   }
 

@@ -1315,22 +1315,29 @@ export async function GET(req: NextRequest) {
   const activeOffers = scopedOffersAll.filter((o: any) => !o?.deleted_at);
   const deletedOffers = scopedOffersAll.filter((o: any) => Boolean(o?.deleted_at));
 
-  return NextResponse.json({
-    connected: Array.isArray(mRows),
-    error_details: mRes.ok ? null : 'Erreur de connexion au service de données',
-    keys_configured: getCandidateKeys().length > 0,
-    owner_whatsapp: ownerWhatsapp,
-    owner_instagram: ownerInstagram,
-    merchants,
-    deleted_merchants: deletedMerchants,
-    programs: filterByMerchant(Array.isArray(pRows) ? pRows.map(unpackProgramFromDb) : []),
-    cards: annotatedCards,
-    offers: activeOffers,
-    deleted_offers: deletedOffers,
-    payments,
-    transactions: filterByMerchant(txRows),
-    ...(reqAdminSession ? { security_events: getRecentSecurityEvents(25) } : {}),
-  });
+  return NextResponse.json(
+    {
+      connected: Array.isArray(mRows),
+      error_details: mRes.ok ? null : 'Erreur de connexion au service de données',
+      keys_configured: getCandidateKeys().length > 0,
+      owner_whatsapp: ownerWhatsapp,
+      owner_instagram: ownerInstagram,
+      merchants,
+      deleted_merchants: deletedMerchants,
+      programs: filterByMerchant(Array.isArray(pRows) ? pRows.map(unpackProgramFromDb) : []),
+      cards: annotatedCards,
+      offers: activeOffers,
+      deleted_offers: deletedOffers,
+      payments,
+      transactions: filterByMerchant(txRows),
+      ...(reqAdminSession ? { security_events: getRecentSecurityEvents(25) } : {}),
+    },
+    {
+      headers: {
+        'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+      },
+    }
+  );
 }
 
 export async function POST(req: NextRequest) {
