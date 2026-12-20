@@ -376,6 +376,20 @@ export function buildLoyaltyClassPayload(params: {
         ]
       : [];
 
+  const activeOffers = Array.isArray(offers)
+    ? offers.filter((o) => o && o.is_active !== false && !o.deleted_at && o.title_fr)
+    : [];
+  const detailsItemInfos = [
+    { item: { firstValue: { fields: [{ fieldPath: "object.textModulesData['next_reward']" }] } } },
+    ...(activeOffers.length > 0
+      ? [{ item: { firstValue: { fields: [{ fieldPath: "class.textModulesData['active_offers']" }] } } }]
+      : []),
+    { item: { firstValue: { fields: [{ fieldPath: "class.textModulesData['milestones']" }] } } },
+    { item: { firstValue: { fields: [{ fieldPath: "class.textModulesData['program_rules']" }] } } },
+    { item: { firstValue: { fields: [{ fieldPath: "object.textModulesData['member_stats']" }] } } },
+    { item: { firstValue: { fields: [{ fieldPath: "class.textModulesData['merchant_info']" }] } } },
+  ];
+
   return {
     id: classId,
     issuerName: businessName,
@@ -424,14 +438,7 @@ export function buildLoyaltyClassPayload(params: {
         ],
       },
       detailsTemplateOverride: {
-        detailsItemInfos: [
-          { item: { firstValue: { fields: [{ fieldPath: "object.textModulesData['next_reward']" }] } } },
-          { item: { firstValue: { fields: [{ fieldPath: "class.textModulesData['active_offers']" }] } } },
-          { item: { firstValue: { fields: [{ fieldPath: "class.textModulesData['milestones']" }] } } },
-          { item: { firstValue: { fields: [{ fieldPath: "class.textModulesData['program_rules']" }] } } },
-          { item: { firstValue: { fields: [{ fieldPath: "object.textModulesData['member_stats']" }] } } },
-          { item: { firstValue: { fields: [{ fieldPath: "class.textModulesData['merchant_info']" }] } } },
-        ],
+        detailsItemInfos,
       },
       listTemplateOverride: {
         firstRowOption: {
@@ -581,15 +588,19 @@ export function buildGoogleWalletSaveUrl(params: {
   const classId = buildLoyaltyClassId(config.issuerId, merchant.id);
   const objectId = buildLoyaltyObjectId(config.issuerId, card.id);
 
+  const allowedOrigins = Array.from(
+    new Set([origin, 'https://www.fidelitydz.com', 'https://fidelitydz.com', 'https://fidelitydz.vercel.app'])
+  );
+
   if (slim) {
     const slimClaims = {
       iss: config.clientEmail,
       aud: 'google',
-      origins: [origin],
+      origins: allowedOrigins,
       typ: 'savetowallet',
       iat: Math.floor(Date.now() / 1000),
       payload: {
-        loyaltyObjects: [{ id: objectId, classId }],
+        loyaltyObjects: [{ id: objectId }],
       },
     };
     return `https://pay.google.com/gp/v/save/${signRs256Jwt(slimClaims, config.privateKey)}`;
@@ -642,7 +653,7 @@ export function buildGoogleWalletSaveUrl(params: {
   const claims = {
     iss: config.clientEmail,
     aud: 'google',
-    origins: [origin],
+    origins: allowedOrigins,
     typ: 'savetowallet',
     iat: Math.floor(Date.now() / 1000),
     payload: {
