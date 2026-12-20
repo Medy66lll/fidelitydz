@@ -598,7 +598,7 @@ export function buildGoogleWalletSaveUrl(params: {
       aud: 'google',
       origins: allowedOrigins,
       typ: 'savetowallet',
-      iat: Math.floor(Date.now() / 1000),
+      iat: Math.floor(Date.now() / 1000) - 60,
       payload: {
         loyaltyObjects: [{ id: objectId }],
       },
@@ -655,7 +655,7 @@ export function buildGoogleWalletSaveUrl(params: {
     aud: 'google',
     origins: allowedOrigins,
     typ: 'savetowallet',
-    iat: Math.floor(Date.now() / 1000),
+    iat: Math.floor(Date.now() / 1000) - 60,
     payload: {
       loyaltyClasses: [loyaltyClass],
       loyaltyObjects: [loyaltyObject],
@@ -667,7 +667,7 @@ export function buildGoogleWalletSaveUrl(params: {
 }
 
 async function getGoogleWalletAccessToken(config: GoogleWalletConfig): Promise<string | null> {
-  const now = Math.floor(Date.now() / 1000);
+  const now = Math.floor(Date.now() / 1000) - 30;
   const assertion = signRs256Jwt(
     {
       iss: config.clientEmail,
