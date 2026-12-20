@@ -917,6 +917,31 @@ async function sbUpsert(table: string, payload: any, onConflict = 'id') {
       subscription_ends_at: payload.subscription_ends_at,
       created_at: payload.created_at,
     };
+
+    // 1. Si le commerce existe déjà, PATCH direct (évite l'erreur NOT NULL sur la colonne `password` lors d'un INSERT/UPSERT)
+    if (payload.id) {
+      const { id: _ignoreId, ...patchFull } = payload;
+      const patchRes = await sbRequest(`merchants?id=eq.${encodeURIComponent(payload.id)}`, 'PATCH', patchFull);
+      if (patchRes.ok && Array.isArray(patchRes.data) && patchRes.data.length > 0) return patchRes;
+
+      const { id: _ignoreCoreId, ...patchCore } = coreMerchantPayload;
+      const patchCoreRes = await sbRequest(`merchants?id=eq.${encodeURIComponent(payload.id)}`, 'PATCH', patchCore);
+      if (patchCoreRes.ok && Array.isArray(patchCoreRes.data) && patchCoreRes.data.length > 0) return patchCoreRes;
+    }
+
+    // 2. Fallback INSERT/UPSERT avec `password` renseigné si la colonne `password TEXT NOT NULL` existe dans le schéma
+    const retryWithPass = await sbRequest(`${table}${q}`, 'POST', {
+      ...payload,
+      password: payload.password || 'managed_in_meta',
+    });
+    if (retryWithPass.ok) return retryWithPass;
+
+    const retryCoreWithPass = await sbRequest(`${table}${q}`, 'POST', {
+      ...coreMerchantPayload,
+      password: payload.password || 'managed_in_meta',
+    });
+    if (retryCoreWithPass.ok) return retryCoreWithPass;
+
     const retryRes = await sbRequest(`${table}${q}`, 'POST', coreMerchantPayload);
     if (retryRes.ok) return retryRes;
   }
