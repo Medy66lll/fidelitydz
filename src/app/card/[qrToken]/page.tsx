@@ -55,6 +55,10 @@ export default function CustomerCardPage() {
   const [walletModalOpen, setWalletModalOpen] = useState(false);
   const [appleWalletFullscreen, setAppleWalletFullscreen] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+  const [isInstalledPwa, setIsInstalledPwa] = useState(false);
+  const [isIosDevice, setIsIosDevice] = useState(false);
+  const [installGuideOpen, setInstallGuideOpen] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
   const [downloadingPass, setDownloadingPass] = useState(false);
   const [googleReviewClaimed, setGoogleReviewClaimed] = useState(false);
   const [notifPermission, setNotifPermission] = useState<string>('default');
@@ -81,7 +85,38 @@ export default function CustomerCardPage() {
     if (typeof window !== 'undefined' && 'Notification' in window) {
       setNotifPermission(Notification.permission);
     }
+    if (typeof window !== 'undefined') {
+      const standalone =
+        window.matchMedia?.('(display-mode: standalone)').matches ||
+        (window.navigator as any)?.standalone === true;
+      setIsInstalledPwa(Boolean(standalone));
+      setIsIosDevice(/iphone|ipad|ipod/i.test(window.navigator.userAgent || ''));
+    }
   }, []);
+
+  const handleInstallHomeScreen = async () => {
+    if (deferredPrompt) {
+      try {
+        deferredPrompt.prompt();
+        const choice = await deferredPrompt.userChoice;
+        if (choice?.outcome === 'accepted') {
+          setIsInstalledPwa(true);
+          setDeferredPrompt(null);
+          return;
+        }
+      } catch {}
+    }
+    setInstallGuideOpen(true);
+  };
+
+  const handleCopyCardLink = async () => {
+    if (typeof window === 'undefined') return;
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 2500);
+    } catch {}
+  };
 
   // Calcul exhaustif de tous les paliers de récompense (intermédiaires + final) - Toujours au niveau racine des hooks
   const allRewardTiers: RewardTier[] = React.useMemo(() => {
@@ -293,9 +328,16 @@ export default function CustomerCardPage() {
       e.preventDefault();
       setDeferredPrompt(e);
     };
+    const handleAppInstalled = () => {
+      setIsInstalledPwa(true);
+      setDeferredPrompt(null);
+      setInstallGuideOpen(false);
+    };
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
     };
   }, [card, merchant]);
 
@@ -1065,8 +1107,8 @@ export default function CustomerCardPage() {
           </button>
         </div>
 
-        {/* ENREGISTRER SUR L'ÉCRAN D'ACCUEIL DU SMARTPHONE */}
-        <div className="bg-slate-900/90 border border-emerald-500/30 rounded-[1.5rem] p-4 shadow-lg space-y-3">
+        {/* BOUTON DIRECT : AJOUTER À L'ÉCRAN D'ACCUEIL (iOS & ANDROID) */}
+        <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/50 border border-emerald-500/40 rounded-[1.5rem] p-4 shadow-lg space-y-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center flex-shrink-0">
               <Smartphone className="w-5 h-5" />
@@ -1077,27 +1119,147 @@ export default function CustomerCardPage() {
               </h3>
               <p className="text-[11px] text-slate-400">
                 {isAr
-                  ? 'وصول فوري بدون تطبيق: افتح بطاقتك بنقرة واحدة من شاشة هاتفك الرئيسية.'
-                  : 'Accès en 1 clic : retrouvez vos tampons directement sur votre smartphone.'}
+                  ? 'وصول فوري بنقرة واحدة بدون تحميل أي تطبيق.'
+                  : 'Accès en 1 clic sans application, sur iPhone et Android.'}
               </p>
             </div>
           </div>
 
-          <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 text-[11px] text-slate-300 space-y-1.5 leading-relaxed">
-            <p className="flex items-center gap-1.5 font-bold text-slate-200">
-              <span>🍎 Sur iPhone (Safari) :</span>
-            </p>
-            <p className="pl-4 text-slate-400">
-              Appuyez sur l&apos;icône Partager <span className="text-white font-bold">⎋</span> en bas puis sur <strong className="text-emerald-400">« Sur l’écran d’accueil »</strong>.
-            </p>
-            <p className="flex items-center gap-1.5 font-bold text-slate-200 pt-1">
-              <span>🤖 Sur Android (Chrome) :</span>
-            </p>
-            <p className="pl-4 text-slate-400">
-              Appuyez sur les <strong className="text-white">3 points ⋮</strong> en haut puis sur <strong className="text-emerald-400">« Ajouter à l’écran d’accueil »</strong>.
-            </p>
-          </div>
+          {isInstalledPwa ? (
+            <div className="w-full py-2.5 px-4 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold flex items-center justify-center gap-2">
+              <Check className="w-4 h-4" />
+              <span>
+                {isAr
+                  ? 'بطاقتك مثبتة بالفعل على الشاشة الرئيسية'
+                  : 'Carte déjà ajoutée à votre écran d’accueil'}
+              </span>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={handleInstallHomeScreen}
+              className="w-full py-3.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/25 transition-all"
+            >
+              <Download className="w-4 h-4" />
+              <span>
+                {isAr
+                  ? 'إضافة إلى الشاشة الرئيسية'
+                  : deferredPrompt
+                  ? 'Installer ma carte (1 clic)'
+                  : 'Ajouter à mon écran d’accueil'}
+              </span>
+            </button>
+          )}
         </div>
+
+        {/* MODALE GUIDE INSTALLATION ÉCRAN D'ACCUEIL (iOS Safari / Android Chrome) */}
+        {installGuideOpen && (
+          <div
+            className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4"
+            onClick={() => setInstallGuideOpen(false)}
+          >
+            <div
+              className="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-5 space-y-4 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Smartphone className="w-5 h-5 text-emerald-400" />
+                  <h3 className="text-sm font-black text-white">
+                    {isAr ? 'إضافة البطاقة للشاشة الرئيسية' : 'Ajouter à l’écran d’accueil'}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInstallGuideOpen(false)}
+                  className="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white"
+                  aria-label="Fermer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {isIosDevice ? (
+                <div className="space-y-3 text-xs text-slate-300">
+                  <div className="flex items-start gap-3 p-3 rounded-2xl bg-slate-950/70 border border-slate-800">
+                    <span className="w-6 h-6 rounded-full bg-emerald-500 text-slate-950 font-black flex items-center justify-center flex-shrink-0">
+                      1
+                    </span>
+                    <p>
+                      {isAr ? (
+                        <>اضغط على زر المشاركة <strong className="text-white">⎋</strong> في أسفل شاشة Safari.</>
+                      ) : (
+                        <>Appuyez sur le bouton <strong className="text-white">Partager ⎋</strong> en bas de Safari.</>
+                      )}
+                    </p>
+                  </div>
+                  <div className="flex items-start gap-3 p-3 rounded-2xl bg-slate-950/70 border border-slate-800">
+                    <span className="w-6 h-6 rounded-full bg-emerald-500 text-slate-950 font-black flex items-center justify-center flex-shrink-0">
+                      2
+                    </span>
+                    <p>
+                      {isAr ? (
+                        <>اختر <strong className="text-emerald-400">« إضافة إلى الشاشة الرئيسية »</strong> ثم اضغط <strong className="text-white">إضافة</strong>.</>
+                      ) : (
+                        <>Appuyez sur <strong className="text-emerald-400">« Sur l’écran d’accueil »</strong> puis <strong className="text-white">Ajouter</strong>.</>
+                      )}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3 text-xs text-slate-300">
+                  <div className="flex items-start gap-3 p-3 rounded-2xl bg-slate-950/70 border border-slate-800">
+                    <span className="w-6 h-6 rounded-full bg-emerald-500 text-slate-950 font-black flex items-center justify-center flex-shrink-0">
+                      1
+                    </span>
+                    <p>
+                      {isAr ? (
+                        <>اضغط على النقاط الثلاث <strong className="text-white">⋮</strong> في أعلى Chrome.</>
+                      ) : (
+                        <>Appuyez sur les <strong className="text-white">3 points ⋮</strong> en haut à droite de Chrome.</>
+                      )}
+                    </p>
+                  </div>
+                  <div className="flex items-start gap-3 p-3 rounded-2xl bg-slate-950/70 border border-slate-800">
+                    <span className="w-6 h-6 rounded-full bg-emerald-500 text-slate-950 font-black flex items-center justify-center flex-shrink-0">
+                      2
+                    </span>
+                    <p>
+                      {isAr ? (
+                        <>اختر <strong className="text-emerald-400">« إضافة إلى الشاشة الرئيسية »</strong> أو <strong className="text-emerald-400">« تثبيت التطبيق »</strong>.</>
+                      ) : (
+                        <>Sélectionnez <strong className="text-emerald-400">« Ajouter à l’écran d’accueil »</strong> ou <strong className="text-emerald-400">« Installer l’application »</strong>.</>
+                      )}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={handleCopyCardLink}
+                  className="flex-1 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition"
+                >
+                  {linkCopied
+                    ? isAr
+                      ? '✓ تم نسخ الرابط'
+                      : '✓ Lien copié'
+                    : isAr
+                    ? 'نسخ رابط البطاقة'
+                    : 'Copier le lien'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInstallGuideOpen(false)}
+                  className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black transition"
+                >
+                  {isAr ? 'فهمت' : 'Compris'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* MISSION GOOGLE MAPS (Si non réclamée) */}
         {merchant.google_review_reward_enabled &&
