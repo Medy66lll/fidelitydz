@@ -59,7 +59,13 @@ function stripOuterQuotes(val?: string): string {
   return (val || '').trim().replace(/^["']+|["']+$/g, '');
 }
 
+// Master feature flag: désactivé temporairement en attendant l'activation finale Google Wallet pour tous les utilisateurs DZ
+export const GOOGLE_WALLET_FEATURE_ENABLED = false;
+
 export function getGoogleWalletConfig(): GoogleWalletConfig | null {
+  if (!GOOGLE_WALLET_FEATURE_ENABLED) {
+    return null;
+  }
   const issuerId = stripOuterQuotes(process.env.GOOGLE_WALLET_ISSUER_ID);
   const clientEmail = stripOuterQuotes(process.env.GOOGLE_WALLET_CLIENT_EMAIL);
   const rawKey = stripOuterQuotes(process.env.GOOGLE_WALLET_PRIVATE_KEY);

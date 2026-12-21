@@ -2,7 +2,6 @@
 
 import { soundFX } from '@/lib/sound';
 import { getPublicOrigin } from '@/lib/url';
-import { formatProximityMessage, shouldTriggerProximityAlert } from '@/lib/proximity';
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams } from 'next/navigation';
@@ -57,9 +56,6 @@ export default function CustomerCardPage() {
   const [appleWalletFullscreen, setAppleWalletFullscreen] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [downloadingPass, setDownloadingPass] = useState(false);
-  const [isAndroid, setIsAndroid] = useState(false);
-  const [googleWalletLoading, setGoogleWalletLoading] = useState(false);
-  const [googleWalletNotice, setGoogleWalletNotice] = useState('');
   const [googleReviewClaimed, setGoogleReviewClaimed] = useState(false);
   const [notifPermission, setNotifPermission] = useState<string>('default');
   const [livePushOffer, setLivePushOffer] = useState<PersonalizedOffer | null>(null);
@@ -85,40 +81,7 @@ export default function CustomerCardPage() {
     if (typeof window !== 'undefined' && 'Notification' in window) {
       setNotifPermission(Notification.permission);
     }
-    if (typeof navigator !== 'undefined') {
-      setIsAndroid(/android/i.test(navigator.userAgent));
-    }
   }, []);
-
-  const handleAddToGoogleWallet = async () => {
-    if (!card || googleWalletLoading) return;
-    setGoogleWalletLoading(true);
-    setGoogleWalletNotice('');
-    try {
-      const res = await fetch(`/api/wallet/google?cardId=${encodeURIComponent(card.id)}`);
-      const data = await res.json();
-      if (data?.enabled && data?.saveUrl) {
-        window.open(data.saveUrl, '_blank', 'noopener,noreferrer');
-      } else if (data?.enabled === false) {
-        setGoogleWalletNotice(
-          isAr
-            ? 'خدمة Google Wallet غير مفعلة حالياً.'
-            : 'Google Wallet est en cours de configuration.'
-        );
-      } else {
-        setGoogleWalletNotice(
-          data?.error ||
-            (isAr ? 'تعذر إنشاء بطاقة Google Wallet.' : 'Impossible de générer le pass Google Wallet.')
-        );
-      }
-    } catch {
-      setGoogleWalletNotice(
-        isAr ? 'خطأ في الاتصال بالخادم.' : 'Erreur réseau lors de la connexion à Google Wallet.'
-      );
-    } finally {
-      setGoogleWalletLoading(false);
-    }
-  };
 
   // Calcul exhaustif de tous les paliers de récompense (intermédiaires + final) - Toujours au niveau racine des hooks
   const allRewardTiers: RewardTier[] = React.useMemo(() => {
@@ -292,58 +255,6 @@ export default function CustomerCardPage() {
       document.removeEventListener('visibilitychange', handleResume);
     };
   }, [qrToken]);
-
-  // Surveillance de proximité GPS (geofencing PWA ~200m) avec message personnalisé du commerce
-  useEffect(() => {
-    if (
-      typeof window === 'undefined' ||
-      !merchant ||
-      typeof merchant.latitude !== 'number' ||
-      typeof merchant.longitude !== 'number' ||
-      !Number.isFinite(merchant.latitude) ||
-      !Number.isFinite(merchant.longitude) ||
-      !('geolocation' in navigator) ||
-      notifPermission !== 'granted'
-    ) {
-      return;
-    }
-
-    const storeLat = merchant.latitude;
-    const storeLng = merchant.longitude;
-    const storageKey = `fidelitydz_proximity_last_${merchant.id}`;
-
-    const watchId = navigator.geolocation.watchPosition(
-      (pos) => {
-        const lastTriggeredAtMs = Number(localStorage.getItem(storageKey) || '0');
-        const check = shouldTriggerProximityAlert({
-          userLat: pos.coords.latitude,
-          userLng: pos.coords.longitude,
-          storeLat,
-          storeLng,
-          lastTriggeredAtMs,
-        });
-        if (check.shouldTrigger) {
-          localStorage.setItem(storageKey, String(Date.now()));
-          const body = formatProximityMessage(
-            merchant.proximity_notification_message,
-            merchant.business_name,
-            isAr
-          );
-          triggerPhoneNotification(
-            `📍 ${merchant.business_name}`,
-            body,
-            `proximity-${merchant.id}-${Math.floor(Date.now() / 60000)}`
-          );
-        }
-      },
-      () => {},
-      { enableHighAccuracy: false, maximumAge: 60000, timeout: 10000 }
-    );
-
-    return () => {
-      navigator.geolocation.clearWatch(watchId);
-    };
-  }, [merchant?.id, merchant?.latitude, merchant?.longitude, merchant?.proximity_notification_message, merchant?.business_name, notifPermission, isAr]);
 
   useEffect(() => {
     if (typeof document === 'undefined' || !card || !merchant) return;
@@ -1152,49 +1063,6 @@ export default function CustomerCardPage() {
               </p>
             </div>
           </button>
-        </div>
-
-        {/* BOUTON GOOGLE WALLET (Mis en avant sur Android) */}
-        <div
-          className={`rounded-[1.5rem] p-4 shadow-lg space-y-2.5 border ${
-            isAndroid
-              ? 'bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/60 border-emerald-500/50'
-              : 'bg-slate-900/90 border-slate-800'
-          }`}
-        >
-          {isAndroid && (
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-black uppercase tracking-wider text-emerald-400">
-                {isAr ? 'موصى به لأجهزة أندرويد' : 'Recommandé sur Android'}
-              </span>
-              {typeof merchant.latitude === 'number' && typeof merchant.longitude === 'number' && (
-                <span className="text-[10px] font-bold text-slate-300 flex items-center gap-1">
-                  <MapPin className="w-3 h-3 text-emerald-400" />
-                  <span>{isAr ? 'تنبيه القرب مفعل' : 'Alertes proximité'}</span>
-                </span>
-              )}
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={handleAddToGoogleWallet}
-            disabled={googleWalletLoading}
-            className="w-full py-3.5 px-4 rounded-full bg-black hover:bg-neutral-900 text-white border border-white/20 font-bold text-sm flex items-center justify-center gap-2.5 shadow-xl transition-all active:scale-[0.98] disabled:opacity-60"
-          >
-            <Wallet className="w-5 h-5 text-emerald-400 flex-shrink-0" />
-            <span>
-              {googleWalletLoading
-                ? isAr
-                  ? 'جاري التحضير...'
-                  : 'Préparation...'
-                : isAr
-                ? 'إضافة إلى Google Wallet'
-                : 'Ajouter à Google Wallet'}
-            </span>
-          </button>
-          {googleWalletNotice && (
-            <p className="text-[11px] text-amber-300 text-center font-medium">{googleWalletNotice}</p>
-          )}
         </div>
 
         {/* ENREGISTRER SUR L'ÉCRAN D'ACCUEIL DU SMARTPHONE */}

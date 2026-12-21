@@ -5,7 +5,6 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useMerchant } from '@/context/MerchantContext';
 import LoyaltyPassSimulator from '@/components/LoyaltyPassSimulator';
 import { LoyaltyProgram, Merchant, RewardTier } from '@/lib/types';
-import { formatProximityMessage } from '@/lib/proximity';
 import {
   CheckCircle2,
   Save,
@@ -17,9 +16,6 @@ import {
   ShieldCheck,
   KeyRound,
   Clock,
-  MapPin,
-  Crosshair,
-  BellRing,
 } from 'lucide-react';
 
 export default function LoyaltyStudioPage() {
@@ -42,12 +38,6 @@ export default function LoyaltyStudioPage() {
   const [socialFacebook, setSocialFacebook] = useState('');
   const [socialTiktok, setSocialTiktok] = useState('');
   const [socialMaps, setSocialMaps] = useState('');
-  const [latitude, setLatitude] = useState('');
-  const [longitude, setLongitude] = useState('');
-  const [proximityNotificationMessage, setProximityNotificationMessage] = useState('');
-  const [proximityTestNotice, setProximityTestNotice] = useState('');
-  const [geoLoading, setGeoLoading] = useState(false);
-  const [geoError, setGeoError] = useState('');
   const [googleReviewRewardEnabled, setGoogleReviewRewardEnabled] = useState(false);
   const [googleReviewRewardBonus, setGoogleReviewRewardBonus] = useState(1);
   const [rewardTiers, setRewardTiers] = useState<RewardTier[]>([]);
@@ -82,17 +72,6 @@ export default function LoyaltyStudioPage() {
       setSocialMaps(
         currentMerchant.social_maps !== undefined ? currentMerchant.social_maps : currentMerchant.address || ''
       );
-      setLatitude(
-        typeof currentMerchant.latitude === 'number' && Number.isFinite(currentMerchant.latitude)
-          ? String(currentMerchant.latitude)
-          : ''
-      );
-      setLongitude(
-        typeof currentMerchant.longitude === 'number' && Number.isFinite(currentMerchant.longitude)
-          ? String(currentMerchant.longitude)
-          : ''
-      );
-      setProximityNotificationMessage(currentMerchant.proximity_notification_message || '');
       setGoogleReviewRewardEnabled(Boolean(currentMerchant.google_review_reward_enabled));
       setGoogleReviewRewardBonus(Number(currentMerchant.google_review_reward_bonus || 1));
       setCashierPin(currentMerchant.cashier_pin || '');
@@ -171,72 +150,6 @@ export default function LoyaltyStudioPage() {
     }
   };
 
-  const handleDetectLocation = () => {
-    setGeoError('');
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setGeoError(
-        isAr
-          ? 'المتصفح لا يدعم تحديد الموقع الجغرافي.'
-          : "La géolocalisation n'est pas supportée par votre navigateur."
-      );
-      return;
-    }
-    setGeoLoading(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLatitude(pos.coords.latitude.toFixed(6));
-        setLongitude(pos.coords.longitude.toFixed(6));
-        setGeoLoading(false);
-      },
-      (err) => {
-        setGeoLoading(false);
-        setGeoError(
-          err.code === 1
-            ? isAr
-              ? 'تم رفض إذن الموقع. يرجى السماح بالوصول أو إدخال الإحداثيات يدوياً.'
-              : 'Permission refusée. Autorisez la localisation ou saisissez les coordonnées manuellement.'
-            : isAr
-            ? 'تعذر تحديد موقعك الحالي.'
-            : 'Impossible de récupérer votre position actuelle.'
-        );
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-    );
-  };
-
-  const handleTestProximityNotification = async () => {
-    const storeName = currentMerchant?.business_name || 'Votre commerce';
-    const previewBody = formatProximityMessage(proximityNotificationMessage, storeName, isAr);
-    const title = `📍 ${storeName}`;
-
-    if (typeof window !== 'undefined' && 'Notification' in window) {
-      let perm = Notification.permission;
-      if (perm === 'default') {
-        try {
-          perm = await Notification.requestPermission();
-        } catch {}
-      }
-      if (perm === 'granted') {
-        try {
-          new Notification(title, { body: previewBody, tag: 'proximity-test-' + Date.now() });
-          setProximityTestNotice(
-            isAr
-              ? `تم إرسال إشعار تجريبي: "${previewBody}"`
-              : `Notification test envoyée : « ${previewBody} »`
-          );
-          setTimeout(() => setProximityTestNotice(''), 5000);
-          return;
-        } catch {}
-      }
-    }
-    setProximityTestNotice(
-      isAr
-        ? `معاينة الإشعار: "${previewBody}"`
-        : `Aperçu de l'alerte (activez les notifications navigateur pour l'essai natif) : « ${previewBody} »`
-    );
-    setTimeout(() => setProximityTestNotice(''), 6000);
-  };
-
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentMerchant || !program || isSaving) return;
@@ -264,18 +177,6 @@ export default function LoyaltyStudioPage() {
         reward_tiers: rewardTiers,
       };
 
-      const parsedLat = latitude.trim() !== '' ? Number(latitude.trim()) : undefined;
-      const parsedLng = longitude.trim() !== '' ? Number(longitude.trim()) : undefined;
-      const hasValidGeo =
-        parsedLat !== undefined &&
-        parsedLng !== undefined &&
-        Number.isFinite(parsedLat) &&
-        Number.isFinite(parsedLng) &&
-        parsedLat >= -90 &&
-        parsedLat <= 90 &&
-        parsedLng >= -180 &&
-        parsedLng <= 180;
-
       const updatedMerchant: Merchant = {
         ...currentMerchant,
         logo_url: logoUrl,
@@ -283,9 +184,6 @@ export default function LoyaltyStudioPage() {
         social_facebook: socialFacebook.trim(),
         social_tiktok: socialTiktok.trim(),
         social_maps: socialMaps.trim(),
-        latitude: hasValidGeo ? parsedLat : undefined,
-        longitude: hasValidGeo ? parsedLng : undefined,
-        proximity_notification_message: proximityNotificationMessage.trim().slice(0, 160),
         google_review_reward_enabled: googleReviewRewardEnabled,
         google_review_reward_bonus: Number(googleReviewRewardBonus) || 1,
         cashier_pin: cashierPin.trim(),
@@ -852,126 +750,6 @@ export default function LoyaltyStudioPage() {
                   onChange={(e) => setSocialMaps(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2 px-3 text-xs outline-none focus:border-emerald-500"
                 />
-              </div>
-            </div>
-
-            {/* Position GPS pour notifications de proximité Google Wallet */}
-            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <MapPin className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                  <div>
-                    <span className="text-xs font-bold text-slate-900 block">
-                      {isAr
-                        ? 'الموقع الجغرافي GPS (إشعارات القرب Google Wallet)'
-                        : 'Position GPS du commerce (Notifications de proximité Google Wallet)'}
-                    </span>
-                    <span className="text-[11px] text-slate-500 block">
-                      {isAr
-                        ? 'اختياري: ينبه الزبون تلقائياً على هاتفه عند الاقتراب من متجرك.'
-                        : 'Optionnel : affiche la carte sur l’écran de verrouillage du client lorsqu’il passe près de votre boutique.'}
-                    </span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleDetectLocation}
-                  disabled={geoLoading}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors disabled:opacity-60 flex-shrink-0"
-                >
-                  <Crosshair className={`w-3.5 h-3.5 ${geoLoading ? 'animate-spin' : ''}`} />
-                  <span>
-                    {geoLoading
-                      ? isAr
-                        ? 'جاري التحديد...'
-                        : 'Localisation...'
-                      : isAr
-                      ? 'استخدام موقعي الحالي'
-                      : 'Utiliser ma position actuelle'}
-                  </span>
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-slate-600 block">Latitude</label>
-                  <input
-                    aria-label="Latitude GPS"
-                    type="number"
-                    step="any"
-                    placeholder="Ex: 36.7538"
-                    value={latitude}
-                    onChange={(e) => setLatitude(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl py-2 px-3 text-xs font-mono outline-none focus:border-emerald-500"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-slate-600 block">Longitude</label>
-                  <input
-                    aria-label="Longitude GPS"
-                    type="number"
-                    step="any"
-                    placeholder="Ex: 3.0588"
-                    value={longitude}
-                    onChange={(e) => setLongitude(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl py-2 px-3 text-xs font-mono outline-none focus:border-emerald-500"
-                  />
-                </div>
-              </div>
-
-              {geoError && (
-                <p className="text-[11px] font-semibold text-rose-600 flex items-center gap-1">
-                  <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
-                  <span>{geoError}</span>
-                </p>
-              )}
-
-              {/* Message de notification de proximité personnalisable */}
-              <div className="pt-3 border-t border-slate-200/80 space-y-2">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <label className="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
-                    <BellRing className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>
-                      {isAr
-                        ? 'رسالة الإشعار عند اقتراب الزبون من المحل'
-                        : 'Message de notification à l’approche du magasin'}
-                    </span>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={handleTestProximityNotification}
-                    className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition-colors"
-                  >
-                    <BellRing className="w-3 h-3 text-emerald-400" />
-                    <span>{isAr ? 'تجربة الإشعار' : 'Tester la notification'}</span>
-                  </button>
-                </div>
-                <textarea
-                  aria-label="Message de notification de proximité"
-                  rows={2}
-                  maxLength={160}
-                  placeholder={
-                    isAr
-                      ? 'مثال: أنت بالقرب من {commerce}! أظهر بطاقتك واكسب نقاطاً مجانية.'
-                      : 'Ex: Vous passez près de {commerce} ! Présentez votre carte fidélité pour cumuler vos avantages.'
-                  }
-                  value={proximityNotificationMessage}
-                  onChange={(e) => setProximityNotificationMessage(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl py-2 px-3 text-xs outline-none focus:border-emerald-500 resize-none"
-                />
-                <div className="flex items-center justify-between text-[10px] text-slate-500">
-                  <span>
-                    {isAr
-                      ? 'استخدم {commerce} لإدراج اسم محلك تلقائياً.'
-                      : 'Astuce : utilisez {commerce} pour insérer automatiquement le nom de votre boutique.'}
-                  </span>
-                  <span className="font-mono">{proximityNotificationMessage.length}/160</span>
-                </div>
-                {proximityTestNotice && (
-                  <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-800">
-                    {proximityTestNotice}
-                  </div>
-                )}
               </div>
             </div>
 
