@@ -90,7 +90,7 @@ export default function CashierScannerPage() {
         setSyncingOffline(false);
         if (res.synced > 0) {
           setFeedbackMessage(
-            `☁️ Connexion rétablie : ${res.synced} scan(s) hors-ligne synchronisé(s) automatiquement avec Supabase !`
+            `Connexion rétablie : ${res.synced} opération(s) en attente ont été synchronisées et confirmées.`
           );
         }
       }
@@ -115,6 +115,98 @@ export default function CashierScannerPage() {
       clearInterval(queueTimer);
     };
   }, []);
+
+  // Initialisation du scanner caméra via html5-qrcode
+  useEffect(() => {
+    if (activeTab === 'camera') {
+      let isMounted = true;
+      setCameraError(null);
+
+      import('html5-qrcode')
+        .then(({ Html5Qrcode }) => {
+          if (!isMounted) return;
+          try {
+            const scanner = new Html5Qrcode('qr-reader');
+            html5QrCodeRef.current = scanner;
+
+            scanner
+              .start(
+                { facingMode: 'environment' },
+                {
+                  fps: 10,
+                  qrbox: { width: 250, height: 250 },
+                },
+                async (decodedText) => {
+                  soundFX.playBeep();
+                  scanner
+                    .stop()
+                    .then(() => {
+                      setScannerInitialized(false);
+                    })
+                    .catch(() => {});
+
+                  let liveFresh = false;
+                  if (decodedText.includes('#t=')) {
+                    const epochStr = decodedText.split('#t=')[1];
+                    const minEpoch = parseInt(epochStr, 10);
+                    if (!isNaN(minEpoch)) {
+                      const curMin = Math.floor(Date.now() / 60000);
+                      if (Math.abs(curMin - minEpoch) <= 2) {
+                        liveFresh = true;
+                      }
+                    }
+                  }
+                  setIsLiveScanVerified(liveFresh);
+
+                  const fetched = await db.fetchCardByTokenAsync(decodedText);
+                  let found = fetched.card || db.getCardByToken(decodedText);
+                  if (!found && currentMerchant) {
+                    found = db.getCardByPhone(currentMerchant.id, decodedText);
+                  }
+
+                  if (found && found.merchant_id === currentMerchant?.id) {
+                    setActiveCard(found);
+                    if (currentMerchant) {
+                      setActiveProgram(db.getProgramByMerchantId(currentMerchant.id));
+                    }
+                    setActiveTab('search');
+                    setFeedbackMessage(
+                      liveFresh
+                        ? '🛡️ Client en direct : Scan Anti-Capture Validé !'
+                        : t('customer_found')
+                    );
+                  } else {
+                    setErrorMessage(`QR Code invalide ou appartenant à un autre commerce (${decodedText})`);
+                  }
+                },
+                () => {}
+              )
+              .then(() => {
+                if (isMounted) setScannerInitialized(true);
+              })
+              .catch(() => {
+                if (isMounted) {
+                  setCameraError(
+                    isAr
+                      ? 'تعذر الوصول إلى الكاميرا. يمكنك استخدام البحث برقم الهاتف أدناه.'
+                      : 'Caméra indisponible ou autorisation refusée. Utilisez la recherche par numéro.'
+                  );
+                }
+              });
+          } catch {}
+        })
+        .catch(() => {});
+
+      return () => {
+        isMounted = false;
+        if (html5QrCodeRef.current) {
+          try {
+            html5QrCodeRef.current.stop().catch(() => {});
+          } catch {}
+        }
+      };
+    }
+  }, [activeTab, currentMerchant, isAr, t]);
 
   if (isLoadingAuth || !isAuthenticated || !currentMerchant) {
     return (
@@ -192,96 +284,6 @@ export default function CashierScannerPage() {
     }
   };
 
-  // Initialisation du scanner caméra via html5-qrcode
-  useEffect(() => {
-    if (activeTab === 'camera') {
-      let isMounted = true;
-      setCameraError(null);
-
-      import('html5-qrcode')
-        .then(({ Html5Qrcode }) => {
-          if (!isMounted) return;
-          try {
-            const scanner = new Html5Qrcode('qr-reader');
-            html5QrCodeRef.current = scanner;
-
-            scanner
-              .start(
-                { facingMode: 'environment' },
-                {
-                  fps: 10,
-                  qrbox: { width: 250, height: 250 },
-                },
-                async (decodedText) => {
-                  soundFX.playBeep();
-                  scanner
-                    .stop()
-                    .then(() => {
-                      setScannerInitialized(false);
-                    })
-                    .catch(() => {});
-
-                  let liveFresh = false;
-                  if (decodedText.includes('#t=')) {
-                    const epochStr = decodedText.split('#t=')[1];
-                    const minEpoch = parseInt(epochStr, 10);
-                    if (!isNaN(minEpoch)) {
-                      const curMin = Math.floor(Date.now() / 60000);
-                      if (Math.abs(curMin - minEpoch) <= 2) {
-                        liveFresh = true;
-                      }
-                    }
-                  }
-                  setIsLiveScanVerified(liveFresh);
-
-                  const fetched = await db.fetchCardByTokenAsync(decodedText);
-                  let found = fetched.card || db.getCardByToken(decodedText);
-                  if (!found && currentMerchant) {
-                    found = db.getCardByPhone(currentMerchant.id, decodedText);
-                  }
-
-                  if (found && found.merchant_id === currentMerchant.id) {
-                    setActiveCard(found);
-                    setActiveProgram(db.getProgramByMerchantId(currentMerchant.id));
-                    setActiveTab('search');
-                    setFeedbackMessage(
-                      liveFresh
-                        ? '🛡️ Client en direct : Scan Anti-Capture Validé !'
-                        : t('customer_found')
-                    );
-                  } else {
-                    setErrorMessage(`QR Code invalide ou appartenant à un autre commerce (${decodedText})`);
-                  }
-                },
-                () => {}
-              )
-              .then(() => {
-                if (isMounted) setScannerInitialized(true);
-              })
-              .catch(() => {
-                if (isMounted) {
-                  setCameraError(
-                    isAr
-                      ? 'تعذر الوصول إلى الكاميرا. يمكنك استخدام البحث برقم الهاتف أدناه.'
-                      : 'Caméra indisponible ou autorisation refusée. Utilisez la recherche par numéro.'
-                  );
-                }
-              });
-          } catch {}
-        })
-        .catch(() => {});
-
-      return () => {
-        isMounted = false;
-        if (html5QrCodeRef.current) {
-          try {
-            html5QrCodeRef.current.stop().catch(() => {});
-          } catch {}
-        }
-      };
-    }
-  }, [activeTab, currentMerchant, isAr, t]);
-
   const handleAddStamp = (count: number = 1, bypassCooldown = false) => {
     if (!activeCard) return;
     setErrorMessage(null);
@@ -314,7 +316,7 @@ export default function CashierScannerPage() {
       } else {
         setFeedbackMessage(
           !isOnline
-            ? `🟠 +${count} tampon(s) sauvegardé(s) en Mode Hors-Ligne (sera synchronisé dès le retour d'Internet) !`
+            ? `🟠 +${count} tampon(s) enregistré(s) en attente de synchronisation (non confirmé tant que la connexion n’est pas rétablie).`
             : isAr
             ? `+${count} ختم تم تسجيله بنجاح`
             : `+${count} tampon(s) enregistré(s) avec succès !`
@@ -353,7 +355,7 @@ export default function CashierScannerPage() {
       } else {
         setFeedbackMessage(
           !isOnline
-            ? `🟠 +${result.pointsAdded} points sauvegardés en Mode Hors-Ligne (pour ${amount} DZD) !`
+            ? `🟠 +${result.pointsAdded} points enregistrés en attente de synchronisation pour ${amount} DZD (non confirmé avant reconnexion).`
             : isAr
             ? `+${result.pointsAdded} نقطة مسجلة لمشتريات بقيمة ${amount} دج`
             : `+${result.pointsAdded} points crédités pour un achat de ${amount} DZD !`
@@ -454,7 +456,7 @@ export default function CashierScannerPage() {
               {!isOnline ? <WifiOff className="w-3 h-3" /> : <Wifi className="w-3 h-3" />}
               <span>
                 {!isOnline
-                  ? `Hors-Ligne (${offlineQueueCount} en mémoire)`
+                  ? `En attente de synchronisation (${offlineQueueCount})`
                   : offlineQueueCount > 0
                   ? `${offlineQueueCount} scan(s) à synchro`
                   : 'Cloud Synchro'}
@@ -676,7 +678,12 @@ export default function CashierScannerPage() {
                   {activeCard.customer_name}
                 </h3>
                 <p className="text-xs text-slate-400 font-mono tracking-wider pt-0.5">
-                  {activeCard.customer_phone} • {activeCard.total_visits} {t('total_visits_count')}
+                  <span dir="ltr">
+                    {isCashierRole && activeCard.customer_phone.length >= 6
+                      ? `${activeCard.customer_phone.slice(0, 4)} •• •• ${activeCard.customer_phone.slice(-2)}`
+                      : activeCard.customer_phone}
+                  </span>{' '}
+                  • {activeCard.total_visits} {t('total_visits_count')}
                 </p>
               </div>
 
@@ -764,7 +771,7 @@ export default function CashierScannerPage() {
                 {Number(currentMerchant.scan_cooldown_minutes ?? 15) > 0 && (
                   <span className="text-[10px] font-bold text-slate-500 flex items-center gap-1">
                     <Clock className="w-3 h-3 text-emerald-400" />
-                    <span>Anti-fraude : {currentMerchant.scan_cooldown_minutes ?? 15} min entre 2 scans</span>
+                    <span>Protection contre les doubles validations : {currentMerchant.scan_cooldown_minutes ?? 15} min</span>
                   </span>
                 )}
               </div>
@@ -829,7 +836,7 @@ export default function CashierScannerPage() {
       </main>
 
       <footer className="text-center py-3 border-t border-slate-800/60 text-xs text-slate-500">
-        FidelityDZ • Scanner Caisse Privé ({currentMerchant.business_name}) • Protection Anti-Fraude & Offline Sync
+        FidelityDZ • Écran Caisse ({currentMerchant.business_name}) • Protection contre les doubles validations & synchronisation sans connexion
       </footer>
     </div>
   );

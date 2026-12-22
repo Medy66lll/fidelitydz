@@ -48,7 +48,7 @@ export default function TermsOfUsePage() {
 
               <h2 className="text-base font-bold text-slate-900">2. التجربة المجانية والاشتراك</h2>
               <p>
-                يستفيد كل تاجر جديد من فترة تجربة مجانية لمدة 14 يوماً بدون التزام وبدون بطاقة بنكية. بعد انتهاء الفترة التجريبية، تبلغ قيمة الاشتراك الشهري الموحد 3900 دج شهرياً وفق المزايا الموضحة في صفحة الأسعار.
+                يستفيد كل تاجر جديد من فترة تجربة مجانية لمدة 30 يوماً بدون التزام وبدون بطاقة بنكية. بعد انتهاء الفترة التجريبية، تبلغ قيمة الاشتراك الأساسي 3900 دج شهرياً (يشمل 100 بطاقة نشطة) مع إضافات شهرية اختيارية وفق ما هو موضح في صفحة الأسعار.
               </p>
 
               <h2 className="text-base font-bold text-slate-900">3. طرق الدفع المعتمدة</h2>
@@ -79,7 +79,7 @@ export default function TermsOfUsePage() {
 
               <h2 className="text-base font-bold text-slate-900">2. Essai gratuit et abonnement</h2>
               <p>
-                Chaque nouveau commerçant bénéficie d&apos;un essai gratuit de 14 jours sans engagement et sans carte bancaire requise. Au-delà de la période d&apos;essai, l&apos;abonnement mensuel unique est facturé 3 900 DZD / mois selon les caractéristiques détaillées sur la page de tarification.
+                Chaque nouveau commerçant bénéficie d&apos;un essai gratuit de 30 jours sans engagement et sans carte bancaire requise. Au-delà de la période d&apos;essai, l&apos;abonnement de base est facturé 3 900 DZD / mois (100 cartes actives incluses) avec des extensions mensuelles optionnelles détaillées sur la page de tarification.
               </p>
 
               <h2 className="text-base font-bold text-slate-900">3. Modalités de paiement</h2>

@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Plus_Jakarta_Sans, Cairo } from 'next/font/google';
+import { Plus_Jakarta_Sans, Inter, IBM_Plex_Sans_Arabic } from 'next/font/google';
 import './globals.css';
 import { LanguageProvider } from '@/context/LanguageContext';
 import { MerchantProvider } from '@/context/MerchantContext';
@@ -7,33 +7,45 @@ import JsonLdSchema from '@/components/JsonLdSchema';
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
-  variable: '--font-jakarta',
+  weight: ['600', '700'],
+  variable: '--font-heading',
   display: 'swap',
 });
 
-const cairo = Cairo({
+const inter = Inter({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-sans',
+  display: 'swap',
+});
+
+const ibmPlexArabic = IBM_Plex_Sans_Arabic({
   subsets: ['arabic', 'latin'],
-  weight: ['400', '500', '600', '700', '800', '900'],
-  variable: '--font-cairo',
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-arabic',
   display: 'swap',
 });
 
 export const viewport: Viewport = {
-  themeColor: '#10b981',
+  themeColor: '#047857',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 5,
+  viewportFit: 'cover',
 };
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://www.fidelitydz.com'),
   alternates: {
     canonical: '/',
+    languages: {
+      'fr-DZ': '/',
+      'ar-DZ': '/',
+    },
   },
-  title: 'FidelityDZ — N°1 de la Carte de Fidélité Digitale en Algérie',
+  title: 'FidelityDZ — Faites revenir vos clients plus souvent | Carte de fidélité digitale en Algérie',
   description:
-    'Créez votre programme de fidélité digital en 2 minutes. Sans application à télécharger pour vos clients. QR Code, Tampons, Points, Offres VIP et Paiement sécurisé BaridiMob / CCP.',
+    'Créez votre carte de fidélité digitale en quelques minutes. Sans application à télécharger pour vos clients, sans matériel supplémentaire. 30 jours d’essai gratuit puis paiement en dinars algériens.',
   manifest: '/api/manifest',
   icons: {
     icon: [
@@ -45,15 +57,16 @@ export const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    statusBarStyle: 'black-translucent',
+    statusBarStyle: 'default',
     title: 'FidelityDZ',
   },
   openGraph: {
-    title: 'FidelityDZ — Carte de Fidélité Digitale en Algérie',
+    title: 'FidelityDZ — Faites revenir vos clients plus souvent',
     description:
-      'Fidélisez vos clients en Algérie sur leur téléphone (05/06/07) par simple scan QR Code en caisse.',
+      'Carte de fidélité digitale simple pour les commerçants algériens. Sans application à télécharger, essai gratuit de 30 jours.',
     type: 'website',
     locale: 'fr_DZ',
+    alternateLocale: ['ar_DZ'],
     url: 'https://www.fidelitydz.com',
     siteName: 'FidelityDZ',
     images: [
@@ -61,15 +74,15 @@ export const metadata: Metadata = {
         url: '/og-image.png',
         width: 1200,
         height: 630,
-        alt: 'FidelityDZ — Carte de Fidélité Digitale en Algérie',
+        alt: 'FidelityDZ — Carte de fidélité digitale pour les commerces algériens',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'FidelityDZ — Carte de Fidélité Digitale en Algérie',
+    title: 'FidelityDZ — Carte de fidélité digitale pour commerces algériens',
     description:
-      'La solution N°1 de fidélisation digitale pour commerces, cafés, restaurants et boutiques en Algérie.',
+      'Récompensez vos clients fidèles, faites revenir ceux qui ne viennent plus et gérez votre programme depuis votre téléphone. Essai gratuit 30 jours.',
     images: ['/og-image.png'],
   },
   robots: {
@@ -84,8 +97,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="fr" dir="ltr" className={`${plusJakarta.variable} ${cairo.variable}`}>
-      <body className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+    <html
+      lang="fr"
+      dir="ltr"
+      className={`${plusJakarta.variable} ${inter.variable} ${ibmPlexArabic.variable}`}
+    >
+      <body className="min-h-screen flex flex-col bg-[var(--background)] text-[var(--text-primary)] antialiased">
         <JsonLdSchema />
         <LanguageProvider>
           <MerchantProvider>{children}</MerchantProvider>

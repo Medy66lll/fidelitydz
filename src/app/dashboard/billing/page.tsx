@@ -6,6 +6,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useMerchant } from '@/context/MerchantContext';
 import AlgerianPaymentBadges from '@/components/AlgerianPaymentBadges';
 import { db, defaultPlatformSettings, generateUuid } from '@/lib/db';
+import { calculateMonthlyTotalDzd, formatDzd } from '@/lib/pricingConfig';
 import { validateUploadedFile } from '@/lib/validation';
 import { SubscriptionPayment, PaymentMethod } from '@/lib/types';
 import { generateInvoicePdf } from '@/lib/invoicePdf';
@@ -92,8 +93,8 @@ Merci de mettre à jour mes limites sur le serveur Supabase.`;
 
   const getReceiptWhatsAppUrl = (payment: SubscriptionPayment) => {
     const ownerWa = db.getOwnerWhatsapp();
-    const total = 3900 + (Math.max(0, (currentMerchant?.max_cards || 100) - 100) / 100) * 500 + (Math.max(0, (currentMerchant?.max_push_per_week || 100) - 100) / 100) * 400 + (Math.max(0, (currentMerchant?.max_users || 2) - 2)) * 500 + (Math.max(0, (currentMerchant?.max_active_offers || 3) - 3)) * 300 + (Math.max(0, (currentMerchant?.max_locations || 1) - 1)) * 1500;
-    const text = `💳 *NOUVEAU REÇU DE PAIEMENT (${total} DZD)*\n\n🏪 *Commerce :* ${currentMerchant?.business_name}\n📞 *Tél Commerçant :* ${currentMerchant?.phone}\n🏦 *Méthode :* ${payment.payment_method}\n🔢 *Expéditeur :* ${payment.transaction_reference}\n💰 *Montant :* ${total} DZD\n\nMerci de valider mon abonnement sur l'espace Super-Admin FidelityDZ.`;
+    const total = calculateMonthlyTotalDzd(currentMerchant).totalDzd;
+    const text = `💳 *NOUVEAU REÇU DE PAIEMENT (${formatDzd(total)})*\n\n🏪 *Commerce :* ${currentMerchant?.business_name}\n📞 *Tél Commerçant :* ${currentMerchant?.phone}\n🏦 *Méthode :* ${payment.payment_method}\n🔢 *Expéditeur :* ${payment.transaction_reference}\n💰 *Montant :* ${formatDzd(total)}\n\nMerci de valider mon abonnement.`;
     return ownerWa
       ? `https://wa.me/${ownerWa}?text=${encodeURIComponent(text)}`
       : `mailto:fidelitydz.service@gmail.com?subject=${encodeURIComponent(`Reçu paiement FidelityDZ - ${currentMerchant?.business_name}`)}&body=${encodeURIComponent(text)}`;
@@ -121,7 +122,7 @@ Merci de mettre à jour mes limites sur le serveur Supabase.`;
       id: generateUuid(),
       merchant_id: currentMerchant.id,
       merchant_name: currentMerchant.business_name,
-      amount_dzd: 3900 + (Math.max(0, (currentMerchant?.max_cards || 100) - 100) / 500) * 1000 + (Math.max(0, (currentMerchant?.max_push_per_week || 100) - 100) / 300) * 800 + (Math.max(0, (currentMerchant?.max_users || 2) - 2)) * 500 + (Math.max(0, (currentMerchant?.max_active_offers || 3) - 3) / 5) * 500 + (Math.max(0, (currentMerchant?.max_locations || 1) - 1)) * 1500,
+      amount_dzd: calculateMonthlyTotalDzd(currentMerchant).totalDzd,
       payment_method: paymentMethod,
       transaction_reference: transactionRef.trim(),
       receipt_url: receiptDataUrl || receiptFileName || 'recu_baridimob_preuve.png',
@@ -148,7 +149,7 @@ Merci de mettre à jour mes limites sur le serveur Supabase.`;
           {t('billing_title')}
         </h2>
         <p className="text-sm text-slate-600">
-          Tarif unique : <strong className="text-slate-900">3 900 DZD / mois</strong> tout compris (cartes illimitées, scanner, offres).
+          Forfait de base : <strong className="text-slate-900">3 900 DZD / mois</strong> (100 cartes actives incluses, extensions mensuelles optionnelles).
         </p>
       </div>
 
@@ -178,42 +179,33 @@ Merci de mettre à jour mes limites sur le serveur Supabase.`;
           <div className="space-y-3">
             <h3 className="text-xl sm:text-2xl font-black tracking-tight flex flex-col sm:flex-row sm:items-center gap-2">
               <span>Abonnement Mensuel</span>
-              <span className="text-emerald-400">• {
-                3900 
-                + (Math.max(0, (currentMerchant?.max_cards || 100) - 100) / 500) * 1000 
-                + (Math.max(0, (currentMerchant?.max_push_per_week || 100) - 100) / 300) * 800
-                + (Math.max(0, (currentMerchant?.max_users || 2) - 2)) * 500
-                + (Math.max(0, (currentMerchant?.max_active_offers || 3) - 3) / 5) * 500
-                + (Math.max(0, (currentMerchant?.max_locations || 1) - 1)) * 1500
-              } DZD</span>
+              <span className="text-emerald-400">• {formatDzd(calculateMonthlyTotalDzd(currentMerchant).totalDzd)}</span>
             </h3>
             
-            <div className="text-[11px] sm:text-xs text-slate-300 font-mono space-y-1 bg-slate-900/50 p-3 rounded-xl border border-slate-800">
-              <div className="flex justify-between"><span>Forfait de Base (Starter)</span><span>3 900 DZD</span></div>
-              {currentMerchant?.max_cards && currentMerchant.max_cards > 100 && (
-                <div className="flex justify-between text-emerald-300"><span>+ Add-on Cartes ({currentMerchant.max_cards - 100} suppl.)</span><span>+ {((currentMerchant.max_cards - 100) / 500) * 1000} DZD</span></div>
-              )}
-              {currentMerchant?.max_push_per_week && currentMerchant.max_push_per_week > 100 && (
-                <div className="flex justify-between text-emerald-300"><span>+ Add-on Push ({currentMerchant.max_push_per_week - 100} suppl.)</span><span>+ {((currentMerchant.max_push_per_week - 100) / 300) * 800} DZD</span></div>
-              )}
-              {currentMerchant?.max_users && currentMerchant.max_users > 2 && (
-                <div className="flex justify-between text-emerald-300"><span>+ Add-on Caissiers ({currentMerchant.max_users - 2} suppl.)</span><span>+ {(currentMerchant.max_users - 2) * 500} DZD</span></div>
-              )}
-              {currentMerchant?.max_active_offers && currentMerchant.max_active_offers > 3 && (
-                <div className="flex justify-between text-emerald-300"><span>+ Add-on Offres ({currentMerchant.max_active_offers - 3} suppl.)</span><span>+ {((currentMerchant.max_active_offers - 3) / 5) * 500} DZD</span></div>
-              )}
-              {currentMerchant?.max_locations && currentMerchant.max_locations > 1 && (
-                <div className="flex justify-between text-emerald-300"><span>+ Add-on Locaux ({currentMerchant.max_locations - 1} suppl.)</span><span>+ {(currentMerchant.max_locations - 1) * 1500} DZD</span></div>
-              )}
-              <div className="border-t border-slate-700 mt-1 pt-1 flex justify-between font-bold text-white"><span>Total à payer</span><span>{
-                3900 
-                + (Math.max(0, (currentMerchant?.max_cards || 100) - 100) / 500) * 1000 
-                + (Math.max(0, (currentMerchant?.max_push_per_week || 100) - 100) / 300) * 800
-                + (Math.max(0, (currentMerchant?.max_users || 2) - 2)) * 500
-                + (Math.max(0, (currentMerchant?.max_active_offers || 3) - 3) / 5) * 500
-                + (Math.max(0, (currentMerchant?.max_locations || 1) - 1)) * 1500
-              } DZD</span></div>
-            </div>
+            {(() => {
+              const bd = calculateMonthlyTotalDzd(currentMerchant);
+              return (
+                <div className="text-[11px] sm:text-xs text-slate-300 font-mono space-y-1 bg-slate-900/50 p-3 rounded-xl border border-slate-800">
+                  <div className="flex justify-between"><span>Forfait de Base (100 cartes)</span><span>{formatDzd(bd.basePrice)}</span></div>
+                  {bd.cardsAddon > 0 && (
+                    <div className="flex justify-between text-emerald-300"><span>+ Extension Cartes (+{bd.extraCards})</span><span>+ {formatDzd(bd.cardsAddon)}</span></div>
+                  )}
+                  {bd.pushAddon > 0 && (
+                    <div className="flex justify-between text-emerald-300"><span>+ Extension Notifications (+{bd.extraPush}/sem)</span><span>+ {formatDzd(bd.pushAddon)}</span></div>
+                  )}
+                  {bd.usersAddon > 0 && (
+                    <div className="flex justify-between text-emerald-300"><span>+ Extension Appareils (+{bd.extraUsers})</span><span>+ {formatDzd(bd.usersAddon)}</span></div>
+                  )}
+                  {bd.offersAddon > 0 && (
+                    <div className="flex justify-between text-emerald-300"><span>+ Extension Offres (+{bd.extraOffers})</span><span>+ {formatDzd(bd.offersAddon)}</span></div>
+                  )}
+                  {bd.locationsAddon > 0 && (
+                    <div className="flex justify-between text-emerald-300"><span>+ Extension Établissements (+{bd.extraLocations})</span><span>+ {formatDzd(bd.locationsAddon)}</span></div>
+                  )}
+                  <div className="border-t border-slate-700 mt-1 pt-1 flex justify-between font-bold text-white"><span>Total mensuel</span><span>{formatDzd(bd.totalDzd)}</span></div>
+                </div>
+              );
+            })()}
           </div>
 
           <p className="text-xs sm:text-sm text-slate-300">
@@ -230,13 +222,7 @@ Merci de mettre à jour mes limites sur le serveur Supabase.`;
               type="button"
               onClick={() => {
                 if (!currentMerchant) return;
-                const total =
-                  3900 +
-                  (Math.max(0, (currentMerchant?.max_cards || 100) - 100) / 500) * 1000 +
-                  (Math.max(0, (currentMerchant?.max_push_per_week || 100) - 100) / 300) * 800 +
-                  Math.max(0, (currentMerchant?.max_users || 2) - 2) * 500 +
-                  (Math.max(0, (currentMerchant?.max_active_offers || 3) - 3) / 5) * 500 +
-                  Math.max(0, (currentMerchant?.max_locations || 1) - 1) * 1500;
+                const total = calculateMonthlyTotalDzd(currentMerchant).totalDzd;
                 const payment: SubscriptionPayment = lastSubmittedPayment || {
                   id: generateUuid(),
                   merchant_id: currentMerchant.id,
@@ -335,7 +321,7 @@ Merci de mettre à jour mes limites sur le serveur Supabase.`;
             <div className="space-y-3 bg-emerald-50/70 p-4 rounded-2xl border border-emerald-200">
               <div className="text-emerald-900 text-xs font-bold flex items-center gap-2">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0" />
-                <span>Reçu enregistré sur Supabase et envoyé à l&apos;Espace Super-Admin !</span>
+                <span>Preuve de paiement enregistrée et transmise à notre équipe pour validation.</span>
               </div>
               <a
                 href={getReceiptWhatsAppUrl(lastSubmittedPayment)}

@@ -27,7 +27,7 @@ const TOPICS_BY_ROLE = {
   ],
   VISITOR: [
     'Demander une démonstration pour mon commerce',
-    'Questions sur l\'offre à 3 900 DZD/mois et l\'essai 14j',
+    'Questions sur l\'offre à 3 900 DZD/mois et l\'essai gratuit de 30 jours',
     'Offre Multi-Locaux / Franchise',
     'Autre renseignement',
   ],

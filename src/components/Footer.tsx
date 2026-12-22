@@ -3,16 +3,16 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useLanguage } from '@/context/LanguageContext';
-import { useMerchant } from '@/context/MerchantContext';
 import AlgerianPaymentBadges from './AlgerianPaymentBadges';
-import { QrCode, Heart, Instagram, MessageCircle, Mail } from 'lucide-react';
-import { db, FIDELITY_INSTAGRAM_URL, FIDELITY_INSTAGRAM_HANDLE, FIDELITY_CONTACT_EMAIL } from '@/lib/db';
+import WhatsAppButton from './WhatsAppButton';
+import { QrCode, Instagram, Mail } from 'lucide-react';
+import { FIDELITY_INSTAGRAM_URL, FIDELITY_INSTAGRAM_HANDLE, FIDELITY_CONTACT_EMAIL } from '@/lib/db';
+import { SECTORS_DATA } from '@/lib/sectorsData';
+import { BASE_PLAN_PRICE_DZD, TRIAL_DAYS, formatDzd } from '@/lib/pricingConfig';
 
 export default function Footer() {
   const { language } = useLanguage();
-  const { isAuthenticated } = useMerchant();
   const isAr = language === 'ar';
-  const ownerWa = isAuthenticated ? db.getOwnerWhatsapp() : '';
   const [cookieAccepted, setCookieAccepted] = useState(true);
 
   useEffect(() => {
@@ -30,190 +30,191 @@ export default function Footer() {
   };
 
   return (
-    <footer className="w-full bg-slate-950 text-slate-300 pt-16 pb-12 border-t border-slate-800/80">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-10 pb-12 border-b border-slate-800/80">
-          {/* Col 1: Brand */}
-          <div className="space-y-4 md:col-span-1">
+    <footer className="w-full bg-[#0F172A] text-slate-300 pt-14 pb-10 border-t border-slate-800">
+      <div className="fdz-container">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 pb-12 border-b border-slate-800">
+          {/* Col 1 : Marque & Contact */}
+          <div className="space-y-4">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl fdz-oklab-accent-bg flex items-center justify-center text-slate-950 font-black shadow-md shadow-emerald-500/20">
-                <QrCode className="w-5 h-5 text-slate-950" />
+              <div className="w-9 h-9 rounded-[10px] bg-[#047857] text-white flex items-center justify-center">
+                <QrCode className="w-5 h-5" aria-hidden="true" />
               </div>
-              <span className="font-black text-xl text-white tracking-tight">
-                Fidelity<span className="text-emerald-400">DZ</span>
+              <span className="font-heading font-bold text-lg text-white tracking-tight">
+                Fidelity<span className="text-[#34D399]">DZ</span>
               </span>
             </div>
-            <p className="text-xs text-slate-400 leading-relaxed font-medium">
+            <p className="text-sm text-slate-400 leading-relaxed">
               {isAr
-                ? 'المنصة الجزائرية الرائدة لبطاقات الولاء الرقمية للمتاجر والمقاهي والمطاعم بدون تحميل أي تطبيق.'
-                : 'La plateforme algérienne de référence pour la fidélisation client en commerce de détail, cafés et restaurants sans application à installer.'}
+                ? 'بطاقة ولاء رقمية بسيطة للتجار في الجزائر. بدون تطبيق لتحميله من طرف زبائنك.'
+                : 'La carte de fidélité digitale simple pour les commerçants algériens, sans application à télécharger pour vos clients.'}
             </p>
-            <div className="inline-flex items-center gap-1.5 text-xs text-emerald-300 font-bold bg-emerald-950/80 border border-emerald-800/80 px-3.5 py-1 rounded-full shadow-inner">
-              <span>{isAr ? '🇩🇿 صُمم بفخر للجزائر' : "🇩🇿 Fièrement conçu pour l'Algérie"}</span>
-            </div>
-
-            {/* Réseaux Sociaux & Contact Officiel */}
-            <div className="pt-2 space-y-2">
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                {isAr ? 'تابعنا وتواصل معنا :' : 'Rejoignez-nous :'}
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                <a
-                  href={FIDELITY_INSTAGRAM_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-gradient-to-r from-pink-500/15 via-rose-500/15 to-amber-500/15 border border-pink-500/30 text-pink-300 hover:text-white hover:border-pink-500/60 hover:scale-[1.02] transition-all text-xs font-bold"
-                  title="Suivre FidelityDZ sur Instagram"
-                >
-                  <Instagram className="w-4 h-4 text-pink-400" />
-                  <span>{FIDELITY_INSTAGRAM_HANDLE}</span>
-                </a>
-                {isAuthenticated && ownerWa && (
-                  <a
-                    href={`https://wa.me/${ownerWa}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 hover:text-white hover:border-emerald-500/60 hover:scale-[1.02] transition-all text-xs font-bold"
-                    title="Support WhatsApp Commerçant"
-                  >
-                    <MessageCircle className="w-4 h-4 text-emerald-400" />
-                    <span>WhatsApp Pro</span>
-                  </a>
-                )}
-                <a
-                  href={`mailto:${FIDELITY_CONTACT_EMAIL}`}
-                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-blue-500/15 border border-blue-500/30 text-blue-300 hover:text-white hover:border-blue-500/60 hover:scale-[1.02] transition-all text-xs font-bold"
-                  title="Envoyer un e-mail à l'équipe FidelityDZ"
-                >
-                  <Mail className="w-4 h-4 text-blue-400" />
-                  <span>{FIDELITY_CONTACT_EMAIL}</span>
-                </a>
+            <div className="flex flex-col gap-2 pt-1">
+              <a
+                href={`mailto:${FIDELITY_CONTACT_EMAIL}`}
+                className="inline-flex items-center gap-2 text-sm text-slate-300 hover:text-white transition-colors"
+              >
+                <Mail className="w-4 h-4 text-[#34D399] shrink-0" aria-hidden="true" />
+                <span dir="ltr">{FIDELITY_CONTACT_EMAIL}</span>
+              </a>
+              <a
+                href={FIDELITY_INSTAGRAM_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 text-sm text-slate-300 hover:text-white transition-colors"
+              >
+                <Instagram className="w-4 h-4 text-[#34D399] shrink-0" aria-hidden="true" />
+                <span dir="ltr">{FIDELITY_INSTAGRAM_HANDLE}</span>
+              </a>
+              <div className="pt-2">
+                <WhatsAppButton
+                  variant="inline"
+                  source="footer"
+                  className="!h-10 !text-xs !px-3.5"
+                />
               </div>
             </div>
           </div>
 
-          {/* Col 2: Solutions */}
+          {/* Col 2 : Produit */}
           <div className="space-y-3">
-            <h3 className="text-xs font-black text-white uppercase tracking-wider">
-              {isAr ? 'الحلول والخدمات' : 'Solutions'}
+            <h3 className="text-sm font-semibold text-white">
+              {isAr ? 'المنصة' : 'Produit'}
             </h3>
-            <ul className="space-y-2 text-xs text-slate-400 font-medium">
+            <ul className="space-y-2.5 text-sm text-slate-400">
               <li>
-                <Link href="/#fonctionnement" className="hover:text-emerald-400 transition-colors">
-                  {isAr ? 'برنامج الأختام الرقمية' : 'Mode Tampons Digitaux'}
+                <Link href="/#fonctionnement" className="hover:text-white transition-colors">
+                  {isAr ? 'كيف يعمل' : 'Fonctionnement'}
                 </Link>
               </li>
               <li>
-                <Link href="/#fonctionnement" className="hover:text-emerald-400 transition-colors">
-                  {isAr ? 'برنامج النقاط والمشتريات' : 'Mode Points de Fidélité'}
+                <Link href="/demo" className="hover:text-white transition-colors">
+                  {isAr ? 'تجربة تفاعلية بدون تسجيل' : 'Démonstration sans inscription'}
                 </Link>
               </li>
               <li>
-                <Link href="/login" className="hover:text-emerald-400 transition-colors">
-                  {isAr ? 'ملصق QR للطاولة والكاونتر' : 'Affiche QR de Comptoir'}
+                <Link href="/#simulateur" className="hover:text-white transition-colors">
+                  {isAr ? 'حاسبة المردودية' : 'Simulateur de rentabilité'}
                 </Link>
               </li>
               <li>
-                <Link href="/login" className="hover:text-emerald-400 transition-colors">
-                  {isAr ? 'ماسح الكاشير السريع' : 'Scanner Caisse Caissier'}
+                <Link href="/#tarifs" className="hover:text-white transition-colors">
+                  {isAr
+                    ? `الاشتراك (${formatDzd(BASE_PLAN_PRICE_DZD, true)} / شهر)`
+                    : `Tarifs (${formatDzd(BASE_PLAN_PRICE_DZD)} / mois)`}
+                </Link>
+              </li>
+              <li>
+                <Link href="/register" className="hover:text-white transition-colors">
+                  {isAr
+                    ? `تجربة مجانية ${TRIAL_DAYS} يوماً`
+                    : `Essai gratuit ${TRIAL_DAYS} jours`}
                 </Link>
               </li>
             </ul>
           </div>
 
-          {/* Col 3: Navigation rapide */}
+          {/* Col 3 : Solutions par métier */}
           <div className="space-y-3">
-            <h3 className="text-xs font-black text-white uppercase tracking-wider">
-              {isAr ? 'روابط سريعة' : 'Navigation'}
+            <h3 className="text-sm font-semibold text-white">
+              {isAr ? 'حلول حسب النشاط' : 'Solutions par métier'}
             </h3>
-            <ul className="space-y-2 text-xs text-slate-400 font-medium">
+            <ul className="space-y-2.5 text-sm text-slate-400">
+              {SECTORS_DATA.slice(0, 6).map((sector) => (
+                <li key={sector.slug}>
+                  <Link
+                    href={`/solutions/${sector.slug}`}
+                    className="hover:text-white transition-colors"
+                  >
+                    {isAr ? sector.nameAr : sector.nameFr}
+                  </Link>
+                </li>
+              ))}
               <li>
-                <Link href="/register" className="hover:text-emerald-400 transition-colors">
-                  {isAr ? 'ابدأ تجربة مجانية 14 يوماً' : 'Essai Gratuit 14 Jours'}
+                <Link href="/solutions" className="text-[#34D399] hover:underline font-medium">
+                  {isAr ? 'عرض جميع الأنشطة (12)' : 'Voir les 12 secteurs'}
+                </Link>
+              </li>
+            </ul>
+          </div>
+
+          {/* Col 4 : Aide & Légal */}
+          <div className="space-y-3">
+            <h3 className="text-sm font-semibold text-white">
+              {isAr ? 'المساعدة والقوانين' : 'Aide et mentions'}
+            </h3>
+            <ul className="space-y-2.5 text-sm text-slate-400">
+              <li>
+                <Link href="/#faq" className="hover:text-white transition-colors">
+                  {isAr ? 'الأسئلة الشائعة' : 'FAQ complète'}
                 </Link>
               </li>
               <li>
-                <Link href="/login" className="hover:text-emerald-400 transition-colors">
-                  {isAr ? 'دخول لوحة تحكم التاجر' : 'Connexion Commerçant'}
+                <Link href="/login" className="hover:text-white transition-colors">
+                  {isAr ? 'دخول المدير أو الكاشير' : 'Connexion gérant ou caissier'}
                 </Link>
               </li>
               <li>
-                <Link href="/#tarif" className="hover:text-emerald-400 transition-colors">
-                  {isAr ? 'اشتراك 3900 دج شهرياً' : 'Tarif Unique 3 900 DZD'}
+                <Link href="/terms" className="hover:text-white transition-colors">
+                  {isAr ? 'شروط الاستخدام' : 'Conditions d’utilisation'}
                 </Link>
               </li>
               <li>
-                <Link href="/privacy" className="hover:text-emerald-400 transition-colors">
+                <Link href="/privacy" className="hover:text-white transition-colors">
                   {isAr ? 'سياسة الخصوصية' : 'Politique de confidentialité'}
                 </Link>
               </li>
-              <li>
-                <Link href="/terms" className="hover:text-emerald-400 transition-colors">
-                  {isAr ? 'شروط الاستخدام' : "Conditions d'utilisation"}
-                </Link>
-              </li>
             </ul>
-          </div>
-
-          {/* Col 4: Paiements acceptés */}
-          <div className="space-y-3">
-            <h3 className="text-xs font-black text-white uppercase tracking-wider">
-              {isAr ? 'طرق الدفع المدعومة في الجزائر' : 'Paiements Sécurisés en Algérie'}
-            </h3>
-            <p className="text-xs text-slate-400 font-medium">
-              {isAr
-                ? 'تحويل عبر تطبيق بريدي موب (RIP) أو عبر مكاتب بريد الجزائر (حساب CCP).'
-                : 'Règlement sécurisé par virement BaridiMob (RIP) ou mandat CCP officiel Algérie Poste.'}
-            </p>
-            <div className="pt-1">
+            <div className="pt-3">
+              <p className="text-xs text-slate-400 mb-2">
+                {isAr ? 'الدفع بالدينار الجزائري :' : 'Paiement en dinars algériens :'}
+              </p>
               <AlgerianPaymentBadges size="sm" />
             </div>
           </div>
         </div>
 
-        {/* Cookie Consent Banner */}
-        {!cookieAccepted && (
-          <div
-            role="dialog"
-            aria-label="cookie-consent"
-            className="fixed bottom-4 left-4 right-20 sm:right-auto sm:max-w-md z-40 fdz-glass-dark p-4 rounded-2xl shadow-2xl text-xs text-slate-200 space-y-2.5"
-          >
-            <p className="leading-relaxed font-medium">
-              🍪 Nous utilisons uniquement des cookies techniques essentiels au fonctionnement de votre session.
-              Consultez notre{' '}
-              <Link href="/privacy" className="text-emerald-400 underline font-bold">
-                Politique de confidentialité
-              </Link>
-              .
-            </p>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => handleCookieChoice('accepted')}
-                className="px-3.5 py-1.5 rounded-xl fdz-oklab-accent-bg text-slate-950 font-black shadow-sm"
-              >
-                Accepter
-              </button>
-              <button
-                type="button"
-                onClick={() => handleCookieChoice('essential_only')}
-                className="px-3.5 py-1.5 rounded-xl bg-slate-800 text-slate-300 font-bold hover:bg-slate-700"
-              >
-                Essentiels uniquement
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Bottom bar */}
-        <div className="pt-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-4">
-          <p className="font-medium">© {new Date().getFullYear()} FidelityDZ SaaS. Tous droits réservés.</p>
-          <p className="flex items-center gap-1 font-medium">
-            <span>Propulsé avec passion pour le commerce algérien</span>
-            <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500" />
+        <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
+          <p>
+            © {new Date().getFullYear()} FidelityDZ —{' '}
+            {isAr ? 'جميع الحقوق محفوظة.' : 'Tous droits réservés.'}
+          </p>
+          <p>
+            {isAr
+              ? 'مصمم للتجار والمحلات في الجزائر'
+              : 'Conçu pour les commerces de proximité en Algérie'}
           </p>
         </div>
       </div>
+
+      {!cookieAccepted && (
+        <div
+          role="region"
+          aria-label={isAr ? 'إشعار ملفات تعريف الارتباط' : 'Information cookies'}
+          className="fixed bottom-4 start-4 end-4 sm:end-auto sm:max-w-md z-40 bg-white text-slate-900 border border-slate-200 rounded-[16px] shadow-xl p-4 flex flex-col gap-3"
+        >
+          <p className="text-xs text-slate-700 leading-relaxed">
+            {isAr
+              ? 'نستعمل فقط ملفات تقنية ضرورية لعمل حسابك وأمانه، بدون إعلانات أو بيع بيانات.'
+              : 'FidelityDZ utilise uniquement des cookies techniques nécessaires à la sécurité de votre session, sans publicité ni revente de données.'}
+          </p>
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => handleCookieChoice('essential')}
+              className="h-9 px-3 rounded-[8px] border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              {isAr ? 'الضرورية فقط' : 'Essentiels uniquement'}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleCookieChoice('accepted')}
+              className="h-9 px-3 rounded-[8px] bg-[#047857] hover:bg-[#065F46] text-white text-xs font-semibold"
+            >
+              {isAr ? 'موافق' : 'Compris'}
+            </button>
+          </div>
+        </div>
+      )}
     </footer>
   );
 }

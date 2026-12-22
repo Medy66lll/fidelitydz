@@ -467,7 +467,8 @@ export type SecurityEventType =
   | 'WEBHOOK_INVALID_SIGNATURE'
   | 'SSRF_ATTEMPT_BLOCKED'
   | 'PASSWORD_RESET_REQUESTED'
-  | 'PASSWORD_RESET_COMPLETED';
+  | 'PASSWORD_RESET_COMPLETED'
+  | 'CONVERSION_EVENT';
 
 export interface SecurityAuditEntry {
   timestamp: string;

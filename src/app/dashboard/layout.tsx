@@ -8,6 +8,8 @@ import { useMerchant } from '@/context/MerchantContext';
 import LanguageToggle from '@/components/LanguageToggle';
 import SupportWidget from '@/components/SupportWidget';
 import { db, FIDELITY_INSTAGRAM_URL, FIDELITY_INSTAGRAM_HANDLE, FIDELITY_CONTACT_EMAIL } from '@/lib/db';
+import { getTrialReminderMilestone, TRIAL_DAYS, BASE_PLAN_PRICE_DZD, formatDzd } from '@/lib/pricingConfig';
+import { BottomSheet } from '@/components/ui';
 import {
   LayoutDashboard,
   Palette,
@@ -42,6 +44,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const pathname = usePathname();
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(typeof window !== 'undefined' ? window.innerWidth > 1024 : false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
 
   // Vérification du mode Caissier restreint (PIN Caissier)
   const [isCashierRole, setIsCashierRole] = useState(false);
@@ -515,7 +518,45 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </header>
 
         {/* Content Wrapper : Verrouillage strict si l'abonnement est expiré (sauf page de paiement) */}
-        <div className="p-4 sm:p-6 lg:p-8 flex-1">
+        <div className="p-4 sm:p-6 lg:p-8 flex-1 pb-24 lg:pb-8">
+          {/* Rappels d'expiration de l'essai gratuit (J-7, J-3, J-1, Jour J) */}
+          {(() => {
+            const isTrial = currentMerchant.subscription_status === 'TRIAL';
+            const milestone = getTrialReminderMilestone(daysLeft, isTrial);
+            if (milestone === null || isSubscriptionExpired) return null;
+            const toneClass =
+              milestone <= 1
+                ? 'bg-[#FEF2F2] border-red-300 text-[#B91C1C]'
+                : milestone <= 3
+                ? 'bg-[#FFFBEB] border-amber-300 text-[#92400E]'
+                : 'bg-[#EFF6FF] border-blue-200 text-[#1D4ED8]';
+            const msg =
+              milestone === 0
+                ? isAr
+                  ? 'اليوم هو اليوم الأخير من تجربتك المجانية. فعّل اشتراكك للاستمرار دون انقطاع.'
+                  : 'Votre essai gratuit expire aujourd’hui. Activez votre abonnement pour continuer sans interruption.'
+                : isAr
+                ? `متبقٍ ${daysLeft} يوم(أيام) على نهاية تجربتك المجانية (${TRIAL_DAYS} يوماً).`
+                : `Il vous reste ${daysLeft} jour(s) d’essai gratuit (sur ${TRIAL_DAYS} jours). Pensez à activer votre abonnement.`;
+            return (
+              <div
+                role="status"
+                className={`mb-5 p-4 rounded-[12px] border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${toneClass}`}
+              >
+                <div className="flex items-center gap-2.5 text-sm font-medium">
+                  <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{msg}</span>
+                </div>
+                <Link
+                  href="/dashboard/billing"
+                  className="inline-flex items-center justify-center h-9 px-4 rounded-[10px] bg-[#047857] hover:bg-[#065F46] text-white text-xs font-semibold whitespace-nowrap"
+                >
+                  {isAr ? 'تفعيل الاشتراك' : 'Activer mon abonnement'}
+                </Link>
+              </div>
+            );
+          })()}
+
           {isSubscriptionExpired && !isBillingPage ? (
             <div className="max-w-2xl mx-auto my-8 bg-slate-950 text-white rounded-[2.5rem] p-6 sm:p-10 border-2 border-red-500/70 shadow-2xl space-y-6 text-center">
               <div className="w-16 h-16 rounded-2xl bg-red-500/20 border border-red-500/40 text-red-400 flex items-center justify-center mx-auto">
@@ -531,7 +572,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   Renouvelez votre abonnement pour débloquer votre Espace Commerçant
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-xl mx-auto">
-                  Votre période d&apos;essai de 14 jours ou votre abonnement mensuel pour{' '}
+                  Votre période d&apos;essai de {TRIAL_DAYS} jours ou votre abonnement mensuel pour{' '}
                   <strong className="text-white">{currentMerchant.business_name}</strong> est arrivé à échéance. Toutes
                   les fonctionnalités de gestion du Dashboard sont verrouillées jusqu&apos;à la validation de votre
                   paiement.
@@ -568,7 +609,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   className="w-full sm:w-auto px-6 py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2 transition-all"
                 >
                   <CreditCard className="w-5 h-5" />
-                  <span>Régler mon Abonnement (3 900 DZD) & Débloquer</span>
+                  <span>
+                    {isAr
+                      ? `تجديد الاشتراك (${formatDzd(BASE_PLAN_PRICE_DZD, true)})`
+                      : `Régler mon abonnement (${formatDzd(BASE_PLAN_PRICE_DZD)})`}
+                  </span>
                 </Link>
                 <Link
                   href="/scanner"
@@ -583,6 +628,85 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             children
           )}
         </div>
+        {/* Navigation inférieure mobile (4 entrées essentielles + Plus) */}
+        <nav
+          aria-label={isAr ? 'تنقل سريع' : 'Navigation mobile rapide'}
+          className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 px-2 pt-1.5 pb-safe grid grid-cols-5 gap-1"
+        >
+          {[
+            { href: '/dashboard', label: isAr ? 'الرئيسية' : 'Accueil', icon: <LayoutDashboard className="w-5 h-5" /> },
+            { href: '/dashboard/customers', label: isAr ? 'الزبائن' : 'Clients', icon: <Users className="w-5 h-5" /> },
+            { href: '/scanner', label: isAr ? 'الكاشير' : 'Caisse', icon: <QrCode className="w-5 h-5" /> },
+            { href: '/dashboard/program', label: isAr ? 'البرنامج' : 'Programme', icon: <Palette className="w-5 h-5" /> },
+          ].map((item) => {
+            const active = pathname === item.href;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-[10px] text-[11px] font-medium ${
+                  active ? 'text-[#047857] bg-[#ECFDF5]' : 'text-slate-600'
+                }`}
+              >
+                {item.icon}
+                <span className="truncate max-w-full">{item.label}</span>
+              </Link>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setMobileMoreOpen(true)}
+            className="flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-[10px] text-[11px] font-medium text-slate-600"
+          >
+            <Menu className="w-5 h-5" />
+            <span>{isAr ? 'المزيد' : 'Plus'}</span>
+          </button>
+        </nav>
+
+        <BottomSheet
+          open={mobileMoreOpen}
+          onClose={() => setMobileMoreOpen(false)}
+          title={isAr ? 'المزيد من الخيارات' : 'Autres sections'}
+        >
+          <div className="space-y-2">
+            <Link
+              href="/dashboard/offers"
+              onClick={() => setMobileMoreOpen(false)}
+              className="flex items-center gap-3 p-3.5 rounded-[12px] bg-[#F8FAFC] text-sm font-semibold text-slate-900"
+            >
+              <Tag className="w-5 h-5 text-[#047857]" />
+              <span>{isAr ? 'العروض والترويج' : 'Mes promotions'}</span>
+            </Link>
+            <Link
+              href="/dashboard/poster"
+              onClick={() => setMobileMoreOpen(false)}
+              className="flex items-center gap-3 p-3.5 rounded-[12px] bg-[#F8FAFC] text-sm font-semibold text-slate-900"
+            >
+              <Printer className="w-5 h-5 text-[#047857]" />
+              <span>{isAr ? 'ملصق QR للطباعة' : 'Affiche QR comptoir'}</span>
+            </Link>
+            <Link
+              href="/dashboard/billing"
+              onClick={() => setMobileMoreOpen(false)}
+              className="flex items-center gap-3 p-3.5 rounded-[12px] bg-[#F8FAFC] text-sm font-semibold text-slate-900"
+            >
+              <CreditCard className="w-5 h-5 text-[#047857]" />
+              <span>{isAr ? 'الاشتراك والدفع' : 'Mon abonnement'}</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMoreOpen(false);
+                handleLogout();
+              }}
+              className="w-full flex items-center gap-3 p-3.5 rounded-[12px] bg-[#FEF2F2] text-sm font-semibold text-[#B91C1C]"
+            >
+              <LogOut className="w-5 h-5" />
+              <span>{isAr ? 'تسجيل الخروج' : 'Déconnexion'}</span>
+            </button>
+          </div>
+        </BottomSheet>
+
         <SupportWidget
           defaultRole="MERCHANT"
           merchantName={currentMerchant.business_name}

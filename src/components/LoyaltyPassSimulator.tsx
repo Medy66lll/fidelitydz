@@ -4,6 +4,7 @@ import React from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Gift, Check, Trophy, Sparkles } from 'lucide-react';
 import { RewardTier } from '@/lib/types';
+import { getContrastTextColor } from '@/lib/pricingConfig';
 
 interface LoyaltyPassProps {
   businessName?: string;
@@ -86,8 +87,8 @@ export default function LoyaltyPassSimulator({
 
         {/* The Digital Card Body */}
         <div
-          className="rounded-[2.2rem] p-5 text-white shadow-2xl relative overflow-hidden border border-white/15"
-          style={{ backgroundColor }}
+          className="rounded-[2.2rem] p-5 shadow-2xl relative overflow-hidden border border-white/15"
+          style={{ backgroundColor, color: getContrastTextColor(backgroundColor) }}
         >
           {/* Ambient Perceptual Glow in Card */}
           <div

@@ -152,7 +152,7 @@ export default function CustomersPage() {
             {t('nav_customers')}
           </h2>
           <p className="text-sm text-slate-600">
-            Base de données de vos clients fidélisés, relances WhatsApp en 1 clic et export Excel/CSV.
+            Consultez vos clients fidèles, relancez ceux qui ne viennent plus et téléchargez votre liste à tout moment.
           </p>
         </div>
 
@@ -169,7 +169,7 @@ export default function CustomersPage() {
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold shadow-sm transition disabled:opacity-40"
           >
             <Download className="w-4 h-4 text-emerald-400" />
-            <span>Exporter Excel / CSV</span>
+            <span>Télécharger la liste des clients</span>
           </button>
         </div>
       </div>

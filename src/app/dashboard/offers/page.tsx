@@ -116,7 +116,7 @@ export default function OffersPage() {
 
     if (isSubscriptionExpired) {
       showToast(
-        'Votre abonnement a expiré. Veuillez renouveler votre abonnement pour diffuser des notifications Push.',
+        'Votre abonnement a expiré. Renouvelez votre abonnement pour envoyer des notifications sur le téléphone de vos clients.',
         'error'
       );
       return;
@@ -127,7 +127,7 @@ export default function OffersPage() {
 
     if (sentPush >= maxPush) {
       showToast(
-        `Quota atteint (${sentPush}/${maxPush} notifications Push cette semaine). Commandez un pack Push dans Abonnement & Paiement.`,
+        `Quota atteint (${sentPush}/${maxPush} notifications sur le téléphone cette semaine). Ajoutez une extension dans Mon abonnement.`,
         'error'
       );
       return;
@@ -136,7 +136,7 @@ export default function OffersPage() {
     const res = await db.incrementPushAsync(currentMerchant.id, 1);
 
     if (!res || !res.success) {
-      showToast(res?.error || 'Limite de notifications Push atteinte.', 'error');
+      showToast(res?.error || 'Limite de notifications sur le téléphone atteinte.', 'error');
       return;
     }
 

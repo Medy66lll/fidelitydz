@@ -177,14 +177,17 @@ export default function CustomerJoinPage() {
                   <Phone className="w-4 h-4" />
                 </div>
                 <input
+                  id="join-phone-input"
                   aria-label="0555 12 34 56"
                   type="tel"
+                  inputMode="numeric"
+                  dir="ltr"
                   required
                   placeholder="0555 12 34 56"
                   value={phone}
                   onChange={(e) => handlePhoneChange(e.target.value)}
                   style={{ backgroundColor: '#0b1329', color: '#ffffff' }}
-                  className="w-full bg-[#0b1329] border border-slate-700 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/30 rounded-xl py-3.5 pl-11 rtl:pl-4 rtl:pr-11 text-white text-base placeholder-slate-500 font-mono tracking-wider tabular-nums outline-none transition-all"
+                  className="w-full bg-[#0b1329] border border-slate-700 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/30 rounded-xl py-3.5 pl-11 pr-4 text-white text-base placeholder-slate-500 font-mono tracking-wider tabular-nums outline-none transition-all text-left"
                 />
               </div>
               <p className="text-[11px] text-slate-400 font-medium">{t('phone_hint')}</p>
@@ -216,7 +219,7 @@ export default function CustomerJoinPage() {
               <button
                 type="submit"
                 disabled={loading || !merchant}
-                className="w-full flex items-center justify-center gap-2 py-4 rounded-xl fdz-oklab-accent-bg hover:brightness-105 text-slate-950 font-black text-base shadow-xl shadow-emerald-500/25 transition-all disabled:opacity-50 hover:scale-[1.01]"
+                className="w-full flex items-center justify-center gap-2 py-4 rounded-xl bg-[#047857] hover:bg-[#065F46] text-white font-semibold text-base shadow-lg transition-colors disabled:opacity-50"
               >
                 {loading ? (
                   <span>{isAr ? 'جاري التحميل...' : 'Ouverture de votre carte...'}</span>
