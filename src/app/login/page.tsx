@@ -1,14 +1,19 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLanguage } from '@/context/LanguageContext';
 import { useMerchant } from '@/context/MerchantContext';
 import LanguageToggle from '@/components/LanguageToggle';
-import SupportWidget from '@/components/SupportWidget';
-import { db, FIDELITY_INSTAGRAM_URL, FIDELITY_INSTAGRAM_HANDLE, FIDELITY_CONTACT_EMAIL } from '@/lib/db';
-import { QrCode, Lock, Phone, ArrowRight, Store, Sparkles, ShieldCheck, Instagram, MessageCircle } from 'lucide-react';
+import { Button, Input, PasswordInput, Alert, Card } from '@/components/ui';
+import { db } from '@/lib/db';
+import { TRIAL_DAYS } from '@/lib/pricingConfig';
+import { QrCode, Store, ScanLine, ShieldCheck, ArrowRight, CheckCircle2 } from 'lucide-react';
+
+type LoginRoleTab = 'MANAGER' | 'CASHIER';
+
+const ROLE_STORAGE_KEY = 'fidelitydz_preferred_login_role';
 
 export default function MerchantLoginPage() {
   const { language } = useLanguage();
@@ -16,12 +21,31 @@ export default function MerchantLoginPage() {
   const router = useRouter();
   const isAr = language === 'ar';
 
+  const [roleTab, setRoleTab] = useState<LoginRoleTab>('MANAGER');
   const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
+  const [secret, setSecret] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const handleLogin = async (e: React.FormEvent) => {
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(ROLE_STORAGE_KEY);
+      if (saved === 'CASHIER' || saved === 'MANAGER') {
+        setRoleTab(saved);
+      }
+    } catch {}
+  }, []);
+
+  const handleSelectRole = (next: LoginRoleTab) => {
+    setRoleTab(next);
+    setSecret('');
+    setError('');
+    try {
+      localStorage.setItem(ROLE_STORAGE_KEY, next);
+    } catch {}
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
@@ -32,18 +56,23 @@ export default function MerchantLoginPage() {
       if (typeof window !== 'undefined') localStorage.setItem('fidelitydz_device_id', deviceId);
     }
 
-    const res = await db.loginMerchantAsync(identifier, password, deviceId);
+    const res = await db.loginMerchantAsync(identifier.trim(), secret.trim(), deviceId);
     if (!res.success || !res.merchant) {
       setError(
         res.error ||
-          (isAr
-            ? 'رقم الهاتف أو كلمة المرور غير صحيحة'
-            : 'Identifiant, mot de passe Gérant ou Code PIN Caissier incorrect.')
+          (roleTab === 'CASHIER'
+            ? isAr
+              ? 'بيانات المحل أو رمز الكاشير غير صحيحة.'
+              : 'Identifiant du commerce ou code secret caissier incorrect.'
+            : isAr
+            ? 'المعرف أو كلمة مرور المدير غير صحيحة.'
+            : 'Identifiant ou mot de passe gérant incorrect.')
       );
       setLoading(false);
       return;
     }
 
+    // Le contrôle réel des rôles reste effectué côté serveur (cookie HMAC).
     loginMerchantSession(res.merchant);
     if (res.role === 'CASHIER') {
       router.push('/scanner');
@@ -53,165 +82,199 @@ export default function MerchantLoginPage() {
   };
 
   return (
-    <div className="min-h-screen relative flex flex-col justify-between text-white overflow-hidden bg-slate-950">
-      {/* Ambient OKLAB Light Fields */}
-      <div className="absolute top-[-15%] left-[-10%] w-[60%] h-[60%] bg-emerald-500/15 rounded-full blur-[140px] pointer-events-none" />
-      <div className="absolute bottom-[-15%] right-[-10%] w-[60%] h-[60%] bg-amber-500/10 rounded-full blur-[140px] pointer-events-none" />
-
-      <header className="border-b border-slate-800/80 px-6 py-4 bg-slate-950/70 backdrop-blur-xl">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl fdz-oklab-accent-bg text-slate-950 flex items-center justify-center font-black shadow-md shadow-emerald-500/20">
-              <QrCode className="w-5 h-5 text-slate-950" />
+    <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
+      <header className="bg-white border-b border-slate-200">
+        <div className="fdz-container h-16 flex items-center justify-between gap-3">
+          <Link href="/" className="flex items-center gap-2">
+            <div className="w-9 h-9 rounded-[10px] bg-[#047857] text-white flex items-center justify-center">
+              <QrCode className="w-5 h-5" aria-hidden="true" />
             </div>
-            <span className="font-black text-xl tracking-tight text-white">
-              Fidelity<span className="text-emerald-400">DZ</span>
+            <span className="font-heading font-bold text-lg text-[#0F172A]">
+              Fidelity<span className="text-[#047857]">DZ</span>
             </span>
           </Link>
           <LanguageToggle />
         </div>
       </header>
 
-      <main className="max-w-md mx-auto w-full p-4 sm:p-6 my-auto">
-        <div className="fdz-glass-dark rounded-[2.5rem] p-6 sm:p-9 border border-slate-700/80 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.7)] space-y-6">
-          <div className="text-center space-y-2">
-            <div className="w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-400 flex items-center justify-center mx-auto shadow-inner">
-              <Store className="w-7 h-7" />
-            </div>
-            <h1 className="text-2xl font-black text-white tracking-tight">
-              {isAr ? 'تسجيل دخول التاجر أو الصندوق' : 'Connexion Gérant & Caisse'}
-            </h1>
-            <p className="text-xs text-slate-300 font-medium leading-relaxed">
-              {isAr
-                ? 'أدخل كلمة مرور المدير (لوحة التحكم) أو الرمز السري للصندوق PIN (الماسح فقط)'
-                : 'Saisissez votre mot de passe Gérant (Dashboard complet) ou votre Code PIN Caissier (Scanner uniquement).'}
-            </p>
-          </div>
+      <main className="flex-1 fdz-container flex items-center py-8 sm:py-14">
+        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-10 items-center max-w-5xl mx-auto">
+          {/* Colonne formulaire (440px) */}
+          <div className="lg:col-span-6 w-full max-w-[440px] mx-auto">
+            <Card className="p-6 sm:p-8 space-y-6">
+              <div className="space-y-1.5">
+                <h1 className="text-2xl font-bold text-[#0F172A]">
+                  {isAr ? 'تسجيل الدخول' : 'Connexion'}
+                </h1>
+                <p className="text-sm text-slate-600">
+                  {isAr
+                    ? 'اختر نوع حسابك للدخول إلى الواجهة المناسبة.'
+                    : 'Choisissez votre profil pour accéder à votre espace.'}
+                </p>
+              </div>
 
-          {error && (
-            <div className="bg-rose-950/80 border-2 border-rose-500/80 text-rose-100 p-4 rounded-2xl text-xs space-y-3 shadow-md">
-              <div className="font-bold leading-relaxed">{error}</div>
-              {error.includes('appareils') && (
-                <a
-                  href={
-                    db.getOwnerWhatsapp()
-                      ? `https://wa.me/${db.getOwnerWhatsapp()}?text=${encodeURIComponent(
-                          `📱 *DEMANDE EXTENSION APPAREILS*\n\nIdentifiant : ${identifier}\nJe souhaite débloquer la connexion pour un appareil supplémentaire.`
-                        )}`
-                      : `mailto:${FIDELITY_CONTACT_EMAIL}?subject=${encodeURIComponent(
-                          'Demande extension appareils FidelityDZ'
-                        )}&body=${encodeURIComponent(
-                          `Identifiant : ${identifier}\nJe souhaite débloquer la connexion pour un appareil supplémentaire.`
-                        )}`
-                  }
-                  target="_blank"
-                  rel="noreferrer"
-                  className="w-full py-2.5 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-md transition-all"
+              {/* Séparation nette Gérant / Caissier */}
+              <div
+                role="tablist"
+                aria-label={isAr ? 'اختر الدور' : 'Choisir le rôle'}
+                className="grid grid-cols-2 gap-1.5 p-1 rounded-[12px] bg-[#F1F5F9] border border-slate-200"
+              >
+                <button
+                  role="tab"
+                  type="button"
+                  aria-selected={roleTab === 'MANAGER'}
+                  onClick={() => handleSelectRole('MANAGER')}
+                  className={`min-h-[44px] px-3 rounded-[9px] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
+                    roleTab === 'MANAGER'
+                      ? 'bg-white text-[#0F172A] shadow-sm'
+                      : 'text-slate-600 hover:text-[#0F172A]'
+                  }`}
                 >
-                  <span>🔓 Débloquer un appareil supplémentaire (+500 DZD/mois)</span>
-                </a>
-              )}
-            </div>
-          )}
+                  <Store className="w-4 h-4 text-[#047857]" aria-hidden="true" />
+                  <span>{isAr ? 'أنا مدير' : 'Je suis gérant'}</span>
+                </button>
+                <button
+                  role="tab"
+                  type="button"
+                  aria-selected={roleTab === 'CASHIER'}
+                  onClick={() => handleSelectRole('CASHIER')}
+                  className={`min-h-[44px] px-3 rounded-[9px] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
+                    roleTab === 'CASHIER'
+                      ? 'bg-white text-[#0F172A] shadow-sm'
+                      : 'text-slate-600 hover:text-[#0F172A]'
+                  }`}
+                >
+                  <ScanLine className="w-4 h-4 text-[#047857]" aria-hidden="true" />
+                  <span>{isAr ? 'أنا كاشير' : 'Je suis caissier'}</span>
+                </button>
+              </div>
 
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-200 block">
-                {isAr ? 'رقم الهاتف (05/06/07) أو المعرّف' : 'Téléphone du commerce (05/06/07) ou Email'} *
-              </label>
-              <div className="relative">
-                <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  aria-label="Ex: 0550123456"
+              {error && <Alert tone="danger">{error}</Alert>}
+
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <Input
+                  id="login-identifier"
                   type="text"
                   required
-                  placeholder="Ex: 0550123456"
+                  dir="ltr"
+                  autoComplete="username"
+                  label={
+                    roleTab === 'CASHIER'
+                      ? isAr
+                        ? 'رقم هاتف المحل أو رابطه'
+                        : 'Téléphone ou lien du commerce'
+                      : isAr
+                      ? 'رقم الهاتف أو البريد الإلكتروني'
+                      : 'Téléphone du commerce ou e-mail'
+                  }
+                  placeholder={roleTab === 'CASHIER' ? 'Ex : 0550123456' : '0550123456 ou email'}
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  style={{ backgroundColor: '#0b1329', color: '#ffffff' }}
-                  className="w-full bg-[#0b1329] border border-slate-700 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/30 rounded-xl py-3.5 pl-11 pr-4 text-base md:text-sm text-white placeholder-slate-400 outline-none font-mono transition-all"
                 />
-              </div>
-            </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-200 block">
-                {isAr ? 'كلمة مرور المدير أو رمز الصندوق (PIN)' : 'Mot de passe Gérant ou Code PIN Caissier'} *
-              </label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  aria-label="Mot de passe ou Code PIN"
-                  type="password"
-                  required
-                  placeholder="•••••••• ou Code PIN 4 chiffres"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  style={{ backgroundColor: '#0b1329', color: '#ffffff' }}
-                  className="w-full bg-[#0b1329] border border-slate-700 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/30 rounded-xl py-3.5 pl-11 pr-4 text-base md:text-sm text-white placeholder-slate-400 outline-none transition-all"
-                />
-              </div>
-            </div>
+                {roleTab === 'MANAGER' ? (
+                  <PasswordInput
+                    id="login-secret-manager"
+                    required
+                    autoComplete="current-password"
+                    label={isAr ? 'كلمة مرور المدير' : 'Mot de passe gérant'}
+                    placeholder="••••••••"
+                    value={secret}
+                    onChange={(e) => setSecret(e.target.value)}
+                  />
+                ) : (
+                  <PasswordInput
+                    id="login-secret-cashier"
+                    required
+                    inputMode="numeric"
+                    autoComplete="off"
+                    label={isAr ? 'الرمز السري للكاشير (PIN)' : 'Code secret caissier (PIN)'}
+                    placeholder="••••"
+                    value={secret}
+                    onChange={(e) => setSecret(e.target.value)}
+                    helper={
+                      isAr
+                        ? 'يسمح لك هذا الدخول بمسح البطاقات فقط دون الإعدادات.'
+                        : 'Accès direct et restreint à l’écran de validation en caisse.'
+                    }
+                  />
+                )}
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-4 rounded-xl fdz-oklab-accent-bg hover:brightness-105 text-slate-950 font-black text-sm shadow-xl shadow-emerald-500/25 transition-all flex items-center justify-center gap-2 disabled:opacity-50 hover:scale-[1.01]"
-            >
-              {loading ? (
-                <span>{isAr ? 'جاري التحقق...' : 'Connexion en cours...'}</span>
-              ) : (
-                <>
-                  <span>{isAr ? 'دخول إلى متجري' : 'Se connecter à mon commerce'}</span>
-                  <ArrowRight className="w-4 h-4 rtl:rotate-180" />
-                </>
+                {roleTab === 'MANAGER' && (
+                  <div className="text-end">
+                    <Link href="/reset-password" className="text-xs font-semibold text-[#047857] hover:underline">
+                      {isAr ? 'نسيت كلمة المرور؟' : 'Mot de passe oublié ?'}
+                    </Link>
+                  </div>
+                )}
+
+                <Button
+                  type="submit"
+                  size="lg"
+                  fullWidth
+                  loading={loading}
+                  rightIcon={<ArrowRight className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />}
+                >
+                  {roleTab === 'CASHIER'
+                    ? isAr
+                      ? 'فتح شاشة الكاشير'
+                      : 'Ouvrir ma caisse'
+                    : isAr
+                    ? 'الدخول إلى لوحة التحكم'
+                    : 'Se connecter'}
+                </Button>
+              </form>
+
+              {roleTab === 'MANAGER' && (
+                <div className="pt-4 border-t border-slate-100 text-center space-y-2">
+                  <p className="text-xs text-slate-600">
+                    {isAr ? 'ليس لديك حساب بعد؟' : 'Nouveau sur FidelityDZ ?'}
+                  </p>
+                  <Link
+                    href="/register"
+                    className="inline-flex items-center justify-center w-full h-11 rounded-[12px] border border-slate-300 bg-white hover:bg-slate-50 text-sm font-semibold text-[#0F172A] transition-colors"
+                  >
+                    {isAr
+                      ? `أنشئ حسابك (${TRIAL_DAYS} يوماً مجاناً)`
+                      : `Essayer gratuitement pendant ${TRIAL_DAYS} jours`}
+                  </Link>
+                </div>
               )}
-            </button>
-          </form>
+            </Card>
+          </div>
 
-          <div className="pt-4 border-t border-slate-800 text-center space-y-3">
-            <p className="text-xs text-slate-400 font-medium">
-              {isAr ? 'ليس لديك حساب تاجر بعد؟' : "Vous n'avez pas encore de compte commerçant ?"}
-            </p>
-            <Link
-              href="/register"
-              className="w-full py-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-emerald-300 font-bold text-xs flex items-center justify-center gap-1.5 border border-slate-700/80 transition-all hover:border-emerald-500/50"
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>
-                {isAr ? 'إنشاء حساب متجر جديد (14 يوم مجاناً)' : "Créer mon compte commerce (14 jours d'essai)"}
-              </span>
-            </Link>
+          {/* Colonne présentation sobre (desktop uniquement) */}
+          <div className="hidden lg:block lg:col-span-6 space-y-6">
+            <div className="inline-flex items-center gap-2 text-sm font-semibold text-[#047857]">
+              <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+              <span>{isAr ? 'حسابات منفصلة ومؤمنة' : 'Accès sécurisés par rôle'}</span>
+            </div>
+            <h2 className="fdz-h2 text-[#0F172A]">
+              {isAr
+                ? 'أدر متجرك بوضوح، ودع موظفيك يمسحون بسرعة'
+                : 'Pilotez votre programme. Laissez votre équipe valider vite.'}
+            </h2>
+            <ul className="space-y-4 text-base text-slate-600">
+              <li className="flex items-start gap-3">
+                <CheckCircle2 className="w-5 h-5 text-[#047857] shrink-0 mt-1" aria-hidden="true" />
+                <span>
+                  {isAr
+                    ? 'المدير يتحكم في المكافآت، قائمة الزبائن، الإحصائيات والاشتراك.'
+                    : 'Le gérant accède aux statistiques, à la liste des clients, au programme et à l’abonnement.'}
+                </span>
+              </li>
+              <li className="flex items-start gap-3">
+                <CheckCircle2 className="w-5 h-5 text-[#047857] shrink-0 mt-1" aria-hidden="true" />
+                <span>
+                  {isAr
+                    ? 'الكاشير يرى فقط شاشة مسح البطاقة وإضافة الأختام أو النقاط.'
+                    : 'Le caissier dispose d’un écran épuré pour scanner la carte et valider les achats, sans accès aux paramètres.'}
+                </span>
+              </li>
+            </ul>
           </div>
         </div>
       </main>
-      <SupportWidget defaultRole="MERCHANT" />
-
-      <footer className="text-center py-6 text-xs text-slate-400 flex flex-col items-center justify-center gap-2 font-medium">
-        <div className="flex items-center gap-1.5">
-          <ShieldCheck className="w-4 h-4 text-emerald-400" />
-          <span>Espace Commerçant Sécurisé • FidelityDZ Algérie</span>
-        </div>
-        <div className="flex items-center gap-3 text-xs">
-          <a
-            href={FIDELITY_INSTAGRAM_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-pink-400 hover:text-pink-300 font-semibold transition"
-          >
-            <Instagram className="w-3.5 h-3.5" />
-            <span>{FIDELITY_INSTAGRAM_HANDLE}</span>
-          </a>
-          <span>•</span>
-          <a
-            href={`mailto:${FIDELITY_CONTACT_EMAIL}`}
-            className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300 font-semibold transition"
-          >
-            <MessageCircle className="w-3.5 h-3.5" />
-            <span>{FIDELITY_CONTACT_EMAIL}</span>
-          </a>
-        </div>
-      </footer>
     </div>
   );
 }

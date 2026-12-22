@@ -9,7 +9,10 @@ import {
   PersonalizedOffer,
   SubscriptionPayment,
   RewardTier,
+  SocialProofEntry,
+  PublicPlatformConfig,
 } from './types';
+import { TRIAL_DAYS, BASE_PLAN_PRICE_DZD, sanitizeWhatsappNumber } from './pricingConfig';
 
 export function generateUuid(): string {
   return 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
@@ -87,8 +90,8 @@ export const FIDELITY_CONTACT_EMAIL = 'fidelitydz.service@gmail.com';
 export const defaultPlatformSettings: PlatformSettings = {
   id: 1,
   platform_name: 'FidelityDZ',
-  plan_price_dzd: 3900,
-  trial_days: 14,
+  plan_price_dzd: BASE_PLAN_PRICE_DZD,
+  trial_days: TRIAL_DAYS,
   owner_account_name: 'KAZI TANI MOHAMMED EL MEHDI',
   owner_rip_number: '00799999004172668994',
   owner_ccp_number: '41726689',
@@ -252,8 +255,78 @@ class FidelityDatabase {
     }
   }
 
+  private publicConfigCache: { data: PublicPlatformConfig; fetchedAt: number } | null = null;
+
   getOwnerWhatsapp(): string {
-    return this.getStorage('owner_whatsapp', '');
+    return sanitizeWhatsappNumber(this.getStorage('owner_whatsapp', '')) || '';
+  }
+
+  getSocialProofEntries(): SocialProofEntry[] {
+    return this.getStorage<SocialProofEntry[]>('social_proof', []);
+  }
+
+  async fetchPublicConfigAsync(force = false): Promise<PublicPlatformConfig> {
+    if (
+      !force &&
+      this.publicConfigCache &&
+      Date.now() - this.publicConfigCache.fetchedAt < 60_000
+    ) {
+      return this.publicConfigCache.data;
+    }
+    const fallback: PublicPlatformConfig = {
+      plan_price_dzd: BASE_PLAN_PRICE_DZD,
+      trial_days: TRIAL_DAYS,
+      owner_whatsapp: sanitizeWhatsappNumber(this.getStorage('owner_whatsapp', '')),
+      owner_instagram: this.getOwnerInstagram(),
+      social_proof: [],
+    };
+    if (typeof window === 'undefined') return fallback;
+    try {
+      const res = await fetch('/api/db?type=public_config', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        const cfg: PublicPlatformConfig = {
+          plan_price_dzd: Number(data.plan_price_dzd) || BASE_PLAN_PRICE_DZD,
+          trial_days: Number(data.trial_days) >= TRIAL_DAYS ? Number(data.trial_days) : TRIAL_DAYS,
+          owner_whatsapp: sanitizeWhatsappNumber(data.owner_whatsapp),
+          owner_instagram: data.owner_instagram || FIDELITY_INSTAGRAM_URL,
+          social_proof: Array.isArray(data.social_proof)
+            ? data.social_proof.filter(
+                (entry: SocialProofEntry) => entry?.publication_authorized === true && entry?.is_published === true
+              )
+            : [],
+        };
+        this.publicConfigCache = { data: cfg, fetchedAt: Date.now() };
+        this.setStorage('owner_whatsapp', cfg.owner_whatsapp || '');
+        return cfg;
+      }
+    } catch {}
+    return fallback;
+  }
+
+  async saveSocialProofEntryAsync(
+    entry: Partial<SocialProofEntry>
+  ): Promise<{ success: boolean; entry?: SocialProofEntry; error?: string }> {
+    const res = await postApiDb({ action: 'save_social_proof', entry }, true);
+    if (res && res.success) {
+      this.publicConfigCache = null;
+      return { success: true, entry: res.entry };
+    }
+    return { success: false, error: res?.error || 'Erreur lors de la sauvegarde.' };
+  }
+
+  async deleteSocialProofEntryAsync(id: string): Promise<{ success: boolean }> {
+    const res = await postApiDb({ action: 'delete_social_proof', id }, true);
+    if (res && res.success) {
+      this.publicConfigCache = null;
+      return { success: true };
+    }
+    return { success: false };
+  }
+
+  async extendActiveTrials30dAsync(): Promise<{ success: boolean; extended_count?: number; error?: string }> {
+    const res = await postApiDb({ action: 'extend_active_trials_30d' }, true);
+    return res || { success: false, error: 'Erreur réseau.' };
   }
 
   async saveOwnerWhatsapp(phone: string): Promise<void> {
@@ -403,6 +476,9 @@ class FidelityDatabase {
       }
       if (Array.isArray(data.transactions)) {
         this.setStorage('transactions', data.transactions);
+      }
+      if (Array.isArray(data.social_proof)) {
+        this.setStorage('social_proof', data.social_proof);
       }
 
       return true;
@@ -610,20 +686,27 @@ class FidelityDatabase {
     };
   }
 
-  async registerMerchantAsync(merchant: Merchant): Promise<Merchant> {
+  async registerMerchantAsync(merchant: Merchant, initialProgram?: LoyaltyProgram): Promise<Merchant> {
     const fixed: Merchant = {
       ...merchant,
       id: toValidUuid(merchant.id),
     };
-    const program = this.getProgramByMerchantId(fixed.id);
-    const res = await postApiDb({ action: 'save_merchant', merchant: fixed, program });
-    if (res && res.owner_whatsapp) {
-      this.setStorage('owner_whatsapp', res.owner_whatsapp);
+    const program = initialProgram || this.getProgramByMerchantId(fixed.id);
+    const res = await postApiDb({ action: 'save_merchant', merchant: fixed, program }, true);
+    if (!res || !res.success || !res.merchant) {
+      throw new Error(
+        res?.error || 'Impossible de créer votre compte pour le moment. Vérifiez votre connexion Internet et réessayez.'
+      );
     }
-    const finalMerchant = res && res.success && res.merchant ? res.merchant : fixed;
+    if (res.owner_whatsapp) {
+      this.setStorage('owner_whatsapp', sanitizeWhatsappNumber(res.owner_whatsapp) || '');
+    }
+    const finalMerchant = res.merchant as Merchant;
     this.saveMerchantLocalOnly(finalMerchant);
-    if (res && res.program) {
-      this.saveProgramLocalOnly(res.program);
+    if (res.program) {
+      this.saveProgramLocalOnly(unpackProgram(res.program) || res.program);
+    } else if (initialProgram) {
+      this.saveProgramLocalOnly(initialProgram);
     }
     await this.syncFromSupabase();
     return finalMerchant;

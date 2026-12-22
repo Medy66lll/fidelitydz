@@ -8,12 +8,12 @@ CREATE TABLE IF NOT EXISTS platform_settings (
   id INT PRIMARY KEY DEFAULT 1,
   platform_name TEXT DEFAULT 'FidelityDZ',
   plan_price_dzd INT DEFAULT 3900,
-  trial_days INT DEFAULT 14,
+  trial_days INT DEFAULT 30,
   owner_account_name TEXT DEFAULT 'KAZI TANI MOHAMMED EL MEHDI',
   owner_rip_number TEXT DEFAULT '00799999004172668994',
   owner_ccp_number TEXT DEFAULT '41726689',
   owner_ccp_key TEXT DEFAULT '87',
-  owner_whatsapp TEXT DEFAULT '213550000000',
+  owner_whatsapp TEXT DEFAULT '',
   chargily_mode TEXT DEFAULT 'test'
 );
 
@@ -23,9 +23,9 @@ INSERT INTO platform_settings (
   owner_whatsapp, chargily_mode
 )
 VALUES (
-  1, 'FidelityDZ', 3900, 14,
+  1, 'FidelityDZ', 3900, 30,
   'KAZI TANI MOHAMMED EL MEHDI', '00799999004172668994', '41726689', '87',
-  '213550000000', 'test'
+  '', 'test'
 )
 ON CONFLICT (id) DO NOTHING;
 
@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS merchants (
   push_week_reset_at TIMESTAMPTZ DEFAULT (NOW() + INTERVAL '7 days'),
   active_device_ids TEXT DEFAULT '',
   subscription_status TEXT DEFAULT 'TRIAL',
-  subscription_ends_at TIMESTAMPTZ DEFAULT (NOW() + INTERVAL '14 days'),
+  subscription_ends_at TIMESTAMPTZ DEFAULT (NOW() + INTERVAL '30 days'),
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 

@@ -106,7 +106,7 @@ export function middleware(req: NextRequest) {
 
   if (pathname.startsWith('/api/db')) {
     const type = searchParams.get('type') || 'init';
-    const isPublicLookup = type === 'merchant_by_slug' || type === 'card_by_token';
+    const isPublicLookup = type === 'merchant_by_slug' || type === 'card_by_token' || type === 'public_config';
     const sessionCookie = req.cookies.get('fidelitydz_session')?.value;
     const adminCookie = req.cookies.get('fidelitydz_admin_session')?.value;
     const merchantHeader = req.headers.get('x-merchant-token') || req.headers.get('x-merchant-id');

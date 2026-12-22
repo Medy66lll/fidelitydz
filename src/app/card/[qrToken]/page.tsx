@@ -2,6 +2,7 @@
 
 import { soundFX } from '@/lib/sound';
 import { getPublicOrigin } from '@/lib/url';
+import { getContrastTextColor } from '@/lib/pricingConfig';
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams } from 'next/navigation';
@@ -598,7 +599,10 @@ export default function CustomerCardPage() {
         </div>
         <div
           className="max-w-sm mx-auto w-full rounded-[2rem] p-6 shadow-2xl border-2 border-emerald-500/50 space-y-5 my-auto"
-          style={{ backgroundColor: program.background_color || '#0F172A' }}
+          style={{
+            backgroundColor: program.background_color || '#0F172A',
+            color: getContrastTextColor(program.background_color || '#0F172A'),
+          }}
         >
           <div className="flex items-center justify-between border-b border-white/15 pb-4">
             <div className="flex items-center gap-3">
@@ -609,7 +613,7 @@ export default function CustomerCardPage() {
                 <p className="text-[10px] font-black uppercase text-emerald-400">FidelityDZ Pass</p>
                 <h2 className="text-xl font-black">{merchant.business_name}</h2>
                 <p className="text-xs text-slate-300">
-                  {card.customer_name} • {card.customer_phone}
+                  {card.customer_name} • <span dir="ltr">{card.customer_phone}</span>
                 </p>
               </div>
             </div>
@@ -620,9 +624,9 @@ export default function CustomerCardPage() {
               <span className="text-[10px] text-slate-400 uppercase">Tampons</span>
             </div>
           </div>
-          <div className="bg-white rounded-3xl p-6 text-slate-950 flex flex-col items-center shadow-2xl">
+          <div dir="ltr" className="bg-white rounded-3xl p-6 text-slate-950 flex flex-col items-center shadow-2xl">
             <QRCodeSVG value={dynamicQrValue || card.qr_token} size={200} level="H" includeMargin={false} />
-            <p className="mt-3 font-mono font-black text-base tracking-wider">{card.customer_phone}</p>
+            <p dir="ltr" className="mt-3 font-mono font-black text-base tracking-wider">{card.customer_phone}</p>
             <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
               <span className="relative flex h-2 w-2">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
@@ -661,7 +665,12 @@ export default function CustomerCardPage() {
           <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 space-y-5 shadow-2xl">
             <div className="flex justify-between items-center pb-3 border-b border-slate-800">
               <h3 className="font-extrabold">Carte Mobile</h3>
-              <button onClick={() => setWalletModalOpen(false)} className="text-slate-400 hover:text-white">
+              <button
+                type="button"
+                aria-label={isAr ? 'إغلاق النافذة' : 'Fermer la fenêtre'}
+                onClick={() => setWalletModalOpen(false)}
+                className="text-slate-400 hover:text-white p-1"
+              >
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -707,7 +716,12 @@ export default function CustomerCardPage() {
               {isAr && livePushOffer.description_ar ? livePushOffer.description_ar : livePushOffer.description_fr}
             </p>
           </div>
-          <button onClick={() => setLivePushOffer(null)} className="text-slate-400">
+          <button
+            type="button"
+            aria-label={isAr ? 'إغلاق الإشعار' : 'Fermer la notification'}
+            onClick={() => setLivePushOffer(null)}
+            className="text-slate-400 p-1"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -737,6 +751,16 @@ export default function CustomerCardPage() {
           </div>
           <div className="flex items-center gap-2">
             <button
+              type="button"
+              aria-label={
+                notifPermission === 'granted'
+                  ? isAr
+                    ? 'الإشعارات مفعّلة'
+                    : 'Notifications activées'
+                  : isAr
+                  ? 'تفعيل الإشعارات'
+                  : 'Activer les notifications'
+              }
               onClick={notifPermission !== 'granted' ? handleRequestNotifications : undefined}
               className={`p-2 rounded-full ${
                 notifPermission === 'granted' ? 'text-emerald-400' : 'bg-amber-500/20 text-amber-400 animate-pulse'
@@ -775,7 +799,10 @@ export default function CustomerCardPage() {
         {/* LA CARTE DIGITALE (HERO) */}
         <div
           className="relative rounded-[2rem] p-6 shadow-2xl overflow-hidden fdz-card-elevated border border-white/10"
-          style={{ backgroundColor: program.background_color || '#0B0F17' }}
+          style={{
+            backgroundColor: program.background_color || '#0B0F17',
+            color: getContrastTextColor(program.background_color || '#0B0F17'),
+          }}
         >
           <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-500/10 rounded-full blur-3xl -mr-20 -mt-20 pointer-events-none"></div>
           <div className="absolute bottom-0 left-0 w-48 h-48 bg-amber-500/5 rounded-full blur-3xl -ml-16 -mb-16 pointer-events-none"></div>
@@ -783,7 +810,7 @@ export default function CustomerCardPage() {
           <div className="flex justify-between items-start mb-6 relative z-10">
             <div>
               <h2 className="text-xl font-black text-white">{card.customer_name}</h2>
-              <p className="text-xs font-mono text-slate-300 opacity-80">{card.customer_phone}</p>
+              <p dir="ltr" className="text-xs font-mono text-slate-300 opacity-80">{card.customer_phone}</p>
             </div>
             {isMerchantExpired ? (
               <div className="bg-amber-500/20 border border-amber-400/50 text-amber-300 px-3 py-1 rounded-full text-[10px] font-black uppercase flex items-center gap-1">
@@ -1079,10 +1106,12 @@ export default function CustomerCardPage() {
 
           {/* QR CODE CAISSE INTÉGRÉ DANS LA CARTE (Cliquable pour plein écran) */}
           <button
+            type="button"
+            aria-label={isAr ? 'عرض رمز QR بملء الشاشة' : 'Afficher le QR code en plein écran'}
             onClick={() => setAppleWalletFullscreen(true)}
-            className="w-full relative z-10 bg-white rounded-2xl p-4 flex items-center gap-4 shadow-xl hover:bg-slate-50 transition-colors group text-left"
+            className="w-full relative z-10 bg-white rounded-2xl p-4 flex items-center gap-4 shadow-xl hover:bg-slate-50 transition-colors group text-start"
           >
-            <div className="bg-white p-1 rounded-xl shadow-sm border border-slate-100 flex-shrink-0 relative">
+            <div dir="ltr" className="bg-white p-1 rounded-xl shadow-sm border border-slate-100 flex-shrink-0 relative">
               <QRCodeSVG value={dynamicQrValue || card.qr_token} size={80} level="M" includeMargin={false} fgColor="#0F172A" />
               <div className="absolute inset-0 bg-slate-900/5 backdrop-blur-[1px] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity rounded-xl">
                 <Maximize2 className="w-6 h-6 text-slate-900 drop-shadow-md" />

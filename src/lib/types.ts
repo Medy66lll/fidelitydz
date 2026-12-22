@@ -234,3 +234,33 @@ export interface SubscriptionPayment {
   created_at: string;
   reviewed_at?: string;
 }
+
+export type SocialProofEntryType = 'TESTIMONIAL' | 'PARTNER_LOGO' | 'CASE_STUDY' | 'VERIFIED_STAT';
+
+export interface SocialProofEntry {
+  id: string;
+  entry_type: SocialProofEntryType;
+  merchant_person_name?: string;
+  business_name: string;
+  sector?: string;
+  wilaya?: string;
+  quote_fr?: string;
+  quote_ar?: string;
+  photo_or_logo_url?: string;
+  video_url?: string;
+  observed_results_fr?: string;
+  observed_results_ar?: string;
+  stat_value?: string;
+  display_date?: string;
+  publication_authorized: boolean;
+  is_published: boolean;
+  created_at: string;
+}
+
+export interface PublicPlatformConfig {
+  plan_price_dzd: number;
+  trial_days: number;
+  owner_whatsapp: string | null;
+  owner_instagram: string;
+  social_proof: SocialProofEntry[];
+}

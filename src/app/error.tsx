@@ -9,16 +9,16 @@ export default function GlobalError({
   reset: () => void;
 }) {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-950 text-white p-6">
-      <div className="max-w-md w-full rounded-2xl border border-white/10 bg-slate-900 p-8 text-center space-y-4">
+    <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] text-[#0F172A] p-6">
+      <div className="max-w-md w-full rounded-[20px] border border-slate-200 bg-white p-8 text-center space-y-4 shadow-sm">
         <h2 className="text-xl font-bold">Une erreur inattendue est survenue</h2>
-        <p className="text-sm text-slate-400">
-          Notre équipe technique a été informée. Aucune donnée sensible n&apos;a été exposée.
+        <p className="text-sm text-slate-600 leading-relaxed">
+          Vous pouvez réessayer cette action en toute sécurité. Aucune donnée sensible n’a été exposée.
         </p>
         <button
           type="button"
           onClick={() => reset()}
-          className="inline-flex items-center justify-center rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-400 transition"
+          className="inline-flex items-center justify-center h-12 px-6 rounded-[12px] bg-[#047857] hover:bg-[#065F46] text-sm font-semibold text-white transition-colors"
         >
           Réessayer
         </button>

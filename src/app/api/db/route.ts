@@ -18,6 +18,12 @@ import {
   logSecurityEvent,
   getRecentSecurityEvents,
 } from '@/lib/validation';
+import {
+  TRIAL_DAYS,
+  BASE_PLAN_PRICE_DZD,
+  ALLOWED_CONVERSION_EVENTS,
+  sanitizeWhatsappNumber,
+} from '@/lib/pricingConfig';
 
 const cleanKey = (k?: string) => (k || '').replace(/^["'\s]+|["'\s]+$/g, '');
 
@@ -475,7 +481,7 @@ function packMerchantForDb(m: any) {
     phone: normalizeDzPhone(m.phone) || String(m.phone || '').replace(/\s+/g, ''),
     logo_url: packedLogo,
     subscription_status: m.subscription_status || 'TRIAL',
-    subscription_ends_at: m.subscription_ends_at || new Date(Date.now() + 14 * 86400000).toISOString(),
+    subscription_ends_at: m.subscription_ends_at || new Date(Date.now() + TRIAL_DAYS * 86400000).toISOString(),
     created_at: m.created_at || new Date().toISOString(),
     plan_tier: quotas.tier,
     max_cards: quotas.mc,
@@ -1098,8 +1104,64 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const type = searchParams.get('type') || 'init';
 
-  if (!session && type !== 'merchant_by_slug' && type !== 'card_by_token' && searchParams.get('strict_auth') === '1') {
+  if (
+    !session &&
+    type !== 'merchant_by_slug' &&
+    type !== 'card_by_token' &&
+    type !== 'public_config' &&
+    searchParams.get('strict_auth') === '1'
+  ) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  if (type === 'public_config') {
+    const settingsRows = await sbSelect('platform_settings', 'id=eq.1&limit=1');
+    const settings = Array.isArray(settingsRows) && settingsRows.length > 0 ? settingsRows[0] : null;
+    let rawWa = process.env.OWNER_WHATSAPP || '';
+    let ownerInstagram = 'https://www.instagram.com/fidelity.dz';
+    let planPriceDzd = BASE_PLAN_PRICE_DZD;
+    let trialDays = TRIAL_DAYS;
+
+    if (settings) {
+      if (settings.owner_whatsapp) {
+        rawWa = String(settings.owner_whatsapp);
+      } else if (typeof settings.chargily_mode === 'string' && settings.chargily_mode.includes('|')) {
+        rawWa = settings.chargily_mode.split('|')[1] || rawWa;
+      }
+      if (settings.owner_instagram) {
+        ownerInstagram = String(settings.owner_instagram);
+      }
+      if (Number(settings.plan_price_dzd) > 0) {
+        planPriceDzd = Number(settings.plan_price_dzd);
+      }
+      if (Number(settings.trial_days) >= TRIAL_DAYS) {
+        trialDays = Number(settings.trial_days);
+      }
+    }
+
+    const socialProofRows = await sbSelect(
+      'social_proof_entries',
+      'publication_authorized=eq.true&is_published=eq.true&order=created_at.desc'
+    );
+    const socialProof = Array.isArray(socialProofRows)
+      ? socialProofRows.filter((entry: any) => entry?.publication_authorized === true && entry?.is_published === true)
+      : [];
+
+    return NextResponse.json(
+      {
+        plan_price_dzd: planPriceDzd,
+        trial_days: trialDays,
+        owner_whatsapp: sanitizeWhatsappNumber(rawWa),
+        owner_instagram: ownerInstagram,
+        social_proof: socialProof,
+      },
+      {
+        status: 200,
+        headers: {
+          'Cache-Control': 'public, max-age=60, stale-while-revalidate=300',
+        },
+      }
+    );
   }
 
   if (type === 'merchant_by_slug') {
@@ -1323,17 +1385,23 @@ export async function GET(req: NextRequest) {
     ? allPayments
     : allPayments.filter((p: any) => allowedMerchantIds.has(p.merchant_id));
   const settings = Array.isArray(settingsRows) && settingsRows.length > 0 ? settingsRows[0] : null;
-  let ownerWhatsapp = process.env.OWNER_WHATSAPP || '213541534762';
+  let rawOwnerWhatsapp = process.env.OWNER_WHATSAPP || '';
   let ownerInstagram = 'https://www.instagram.com/fidelity.dz';
   if (settings) {
     if (settings.owner_whatsapp) {
-      ownerWhatsapp = settings.owner_whatsapp;
+      rawOwnerWhatsapp = settings.owner_whatsapp;
     } else if (typeof settings.chargily_mode === 'string' && settings.chargily_mode.includes('|')) {
-      ownerWhatsapp = settings.chargily_mode.split('|')[1] || ownerWhatsapp;
+      rawOwnerWhatsapp = settings.chargily_mode.split('|')[1] || rawOwnerWhatsapp;
     }
     if (settings.owner_instagram) {
       ownerInstagram = settings.owner_instagram;
     }
+  }
+  const ownerWhatsapp = sanitizeWhatsappNumber(rawOwnerWhatsapp) || '';
+  let allSocialProof: any[] = [];
+  if (reqAdminSession) {
+    const spRows = await sbSelect('social_proof_entries', 'order=created_at.desc');
+    allSocialProof = Array.isArray(spRows) ? spRows : [];
   }
 
   const scopedOffersAll = filterByMerchant(Array.isArray(oRows) ? oRows.map(unpackOfferFromDb) : []);
@@ -1353,6 +1421,7 @@ export async function GET(req: NextRequest) {
       cards: annotatedCards,
       offers: activeOffers,
       deleted_offers: deletedOffers,
+      ...(reqAdminSession ? { social_proof: allSocialProof } : {}),
       payments,
       transactions: filterByMerchant(txRows),
       ...(reqAdminSession ? { security_events: getRecentSecurityEvents(25) } : {}),
@@ -1401,6 +1470,7 @@ export async function POST(req: NextRequest) {
       'save_card',
       'request_password_reset',
       'confirm_password_reset',
+      'track_conversion_event',
     ]);
 
     if (!publicActions.has(action) && !session) {
@@ -1414,6 +1484,9 @@ export async function POST(req: NextRequest) {
       'save_owner_instagram',
       'update_payment_and_merchant',
       'delete_merchant',
+      'save_social_proof',
+      'delete_social_proof',
+      'extend_active_trials_30d',
     ]);
     if (ownerOnlyActions.has(action) && !session?.user?.isAdmin) {
       await persistSecurityEvent('UNAUTHORIZED_ACCESS', ip, { action, reason: 'owner_admin_required' }, 'CRITICAL', session?.user?.id || '');
@@ -1579,7 +1652,7 @@ export async function POST(req: NextRequest) {
               quota_users_exceeded: true,
               max_users: maxUsers,
               active_devices_count: activeList.length,
-              owner_whatsapp: process.env.OWNER_WHATSAPP || '213541534762',
+              owner_whatsapp: sanitizeWhatsappNumber(process.env.OWNER_WHATSAPP || '') || '',
               error: `Accès bloqué : ${activeList.length}/${maxUsers} appareils sont déjà connectés simultanément sur ce compte (expiration automatique après 6h d'inactivité AFK). Déconnectez un appareil ouvert ou ajoutez une extension Utilisateur (+500 DZD/mois).`,
             },
             { status: 403 }
@@ -1606,7 +1679,7 @@ export async function POST(req: NextRequest) {
         success: true,
         merchant: safeMerchant,
         role: loginRole,
-        owner_whatsapp: process.env.OWNER_WHATSAPP || '213541534762',
+        owner_whatsapp: sanitizeWhatsappNumber(process.env.OWNER_WHATSAPP || '') || '',
       });
       setMerchantAuthCookie(loginResp, merchantToken);
       return loginResp;
@@ -1791,15 +1864,37 @@ export async function POST(req: NextRequest) {
       return logoutResp;
     }
 
+    if (action === 'track_conversion_event') {
+      const eventRate = consumeTokenBucket(ip, 'cro_event', 30, 10);
+      if (!eventRate.allowed) {
+        return NextResponse.json({ success: false }, { status: 429 });
+      }
+      const allowedEvents = new Set<string>(ALLOWED_CONVERSION_EVENTS);
+      const eventName = String(body.event || '').trim();
+      if (!allowedEvents.has(eventName)) {
+        return NextResponse.json({ success: false, error: 'Événement inconnu' }, { status: 400 });
+      }
+      const rawProps = body.props && typeof body.props === 'object' ? body.props : {};
+      const safeMeta: Record<string, string | number | boolean> = { event: eventName };
+      for (const [k, v] of Object.entries(rawProps)) {
+        if (/(phone|tel|email|mail|password|pass|mdp|name|nom|prenom|token|pin|secret|address)/i.test(k)) continue;
+        if (typeof v === 'string') safeMeta[k] = sanitizeString(v, 48);
+        else if (typeof v === 'number' && Number.isFinite(v)) safeMeta[k] = v;
+        else if (typeof v === 'boolean') safeMeta[k] = v;
+      }
+      logSecurityEvent('CONVERSION_EVENT', ip, safeMeta, 'INFO');
+      return NextResponse.json({ success: true });
+    }
+
     if (action === 'save_owner_whatsapp') {
-      const cleanWa = String(body.owner_whatsapp || '').replace(/\D/g, '').slice(0, 15);
+      const cleanWa = sanitizeWhatsappNumber(String(body.owner_whatsapp || '')) || '';
       await sbUpsert(
         'platform_settings',
         {
           id: 1,
           platform_name: 'FidelityDZ',
-          plan_price_dzd: 3900,
-          trial_days: 14,
+          plan_price_dzd: BASE_PLAN_PRICE_DZD,
+          trial_days: TRIAL_DAYS,
           chargily_mode: `test|${cleanWa}`,
         },
         'id'
@@ -1815,14 +1910,83 @@ export async function POST(req: NextRequest) {
         {
           id: 1,
           platform_name: 'FidelityDZ',
-          plan_price_dzd: 3900,
-          trial_days: 14,
+          plan_price_dzd: BASE_PLAN_PRICE_DZD,
+          trial_days: TRIAL_DAYS,
           owner_instagram: cleanIg,
         },
         'id'
       );
       logSecurityEvent('ADMIN_ACTION', ip, { action: 'save_owner_instagram' }, 'INFO');
       return NextResponse.json({ success: true, owner_instagram: cleanIg });
+    }
+
+    if (action === 'save_social_proof') {
+      const rawEntry = body.entry;
+      if (!rawEntry || typeof rawEntry !== 'object' || !String(rawEntry.business_name || '').trim()) {
+        return NextResponse.json({ success: false, error: 'Nom du commerce obligatoire.' }, { status: 400 });
+      }
+      const allowedTypes = new Set(['TESTIMONIAL', 'PARTNER_LOGO', 'CASE_STUDY', 'VERIFIED_STAT']);
+      const entryType = allowedTypes.has(rawEntry.entry_type) ? rawEntry.entry_type : 'TESTIMONIAL';
+      const authorized = Boolean(rawEntry.publication_authorized);
+      const published = authorized ? Boolean(rawEntry.is_published) : false;
+      const entryId = rawEntry.id ? ensureUuid(rawEntry.id) : crypto.randomUUID();
+      const row = {
+        id: entryId,
+        entry_type: entryType,
+        merchant_person_name: sanitizeString(rawEntry.merchant_person_name || '', 120),
+        business_name: sanitizeString(rawEntry.business_name, 140),
+        sector: sanitizeString(rawEntry.sector || '', 80),
+        wilaya: sanitizeString(rawEntry.wilaya || '', 80),
+        quote_fr: sanitizeString(rawEntry.quote_fr || '', 800),
+        quote_ar: sanitizeString(rawEntry.quote_ar || '', 800),
+        photo_or_logo_url: sanitizeSafeUrl(rawEntry.photo_or_logo_url || '', 600),
+        video_url: sanitizeSafeUrl(rawEntry.video_url || '', 600),
+        observed_results_fr: sanitizeString(rawEntry.observed_results_fr || '', 300),
+        observed_results_ar: sanitizeString(rawEntry.observed_results_ar || '', 300),
+        stat_value: sanitizeString(rawEntry.stat_value || '', 40),
+        display_date: sanitizeString(rawEntry.display_date || '', 40),
+        publication_authorized: authorized,
+        is_published: published,
+      };
+      const spRes = await sbUpsert('social_proof_entries', row, 'id');
+      if (!spRes.ok) {
+        return NextResponse.json(
+          { success: false, error: 'Exécutez la migration SQL 20261222_commercial_redesign_30d_and_social_proof.sql sur Supabase.' },
+          { status: 500 }
+        );
+      }
+      return NextResponse.json({ success: true, entry: row });
+    }
+
+    if (action === 'delete_social_proof') {
+      const entryId = sanitizePostgrestFilterValue(String(body.id || ''), 64);
+      if (!entryId) return NextResponse.json({ success: false, error: 'ID manquant' }, { status: 400 });
+      const delRes = await sbRequest(`social_proof_entries?id=eq.${encodeURIComponent(entryId)}`, 'DELETE');
+      return NextResponse.json({ success: delRes.ok });
+    }
+
+    if (action === 'extend_active_trials_30d') {
+      const mRows = await sbSelect('merchants', 'subscription_status=eq.TRIAL');
+      if (!Array.isArray(mRows)) {
+        return NextResponse.json({ success: false, error: 'Impossible de charger les commerces en essai.' }, { status: 500 });
+      }
+      let extendedCount = 0;
+      const now = Date.now();
+      for (const rawRow of mRows) {
+        const m = unpackMerchantFromDb(rawRow);
+        if (!m || m.deleted_at) continue;
+        const currentEnd = new Date(m.subscription_ends_at).getTime();
+        if (Number.isNaN(currentEnd) || currentEnd <= now) continue; // Ne réactive jamais les essais expirés
+        const createdMs = m.created_at ? new Date(m.created_at).getTime() : now;
+        const targetEnd = Math.max(currentEnd, createdMs + TRIAL_DAYS * 86400000);
+        if (targetEnd > currentEnd) {
+          m.subscription_ends_at = new Date(targetEnd).toISOString();
+          await sbUpsert('merchants', packMerchantForDb(m), 'id');
+          extendedCount++;
+        }
+      }
+      logSecurityEvent('ADMIN_ACTION', ip, { action: 'extend_active_trials_30d', extendedCount }, 'INFO');
+      return NextResponse.json({ success: true, extended_count: extendedCount });
     }
 
     if (action === 'increment_push') {
@@ -1987,7 +2151,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      // Règle 6 : Validation serveur des champs commerçant lors d'une création
+      // Règle 6 & Anti-abus essai gratuit : Validation serveur des champs et unicité téléphone/e-mail
       if (!existingM) {
         const valRes = Schemas.merchantInput(rawM);
         if (!valRes.success) {
@@ -1998,6 +2162,29 @@ export async function POST(req: NextRequest) {
             { success: false, error: 'Le mot de passe doit contenir au moins 8 caractères.' },
             { status: 400 }
           );
+        }
+        if (!isOwnerAdmin) {
+          const allExistingRows = await sbSelect('merchants', '');
+          if (Array.isArray(allExistingRows)) {
+            const newPhone = normalizeDzPhone(valRes.data?.phone || rawM.phone || '');
+            const newEmail = String(valRes.data?.email || rawM.email || '').trim().toLowerCase();
+            const duplicate = allExistingRows.map(unpackMerchantFromDb).find((m: any) => {
+              if (!m || m.parent_merchant_id) return false;
+              const mPhone = normalizeDzPhone(m.phone || '');
+              const mEmail = String(m.email || '').trim().toLowerCase();
+              return (newPhone && mPhone === newPhone) || (newEmail && mEmail === newEmail);
+            });
+            if (duplicate) {
+              return NextResponse.json(
+                {
+                  success: false,
+                  error:
+                    'Un compte existe déjà avec ce numéro de téléphone ou cette adresse e-mail. Connectez-vous ou utilisez « Mot de passe oublié ».',
+                },
+                { status: 409 }
+              );
+            }
+          }
         }
       }
 
@@ -2030,7 +2217,7 @@ export async function POST(req: NextRequest) {
       let safeSubStatus = existingM ? existingM.subscription_status : 'TRIAL';
       let safeSubEndsAt = existingM
         ? existingM.subscription_ends_at
-        : new Date(Date.now() + 14 * 86400000).toISOString();
+        : new Date(Date.now() + TRIAL_DAYS * 86400000).toISOString();
 
       if (isOwnerAdmin) {
         if (rawM.subscription_status) safeSubStatus = rawM.subscription_status;
@@ -2146,7 +2333,7 @@ export async function POST(req: NextRequest) {
       const resp = NextResponse.json({
         success: true,
         merchant: safeReturnedMerchant,
-        owner_whatsapp: process.env.OWNER_WHATSAPP || '213541534762',
+        owner_whatsapp: sanitizeWhatsappNumber(process.env.OWNER_WHATSAPP || '') || '',
         ...(savedProg ? { program: savedProg } : {}),
       });
       if (freshToken) {

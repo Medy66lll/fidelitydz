@@ -4,8 +4,10 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useLanguage } from '@/context/LanguageContext';
 import { db, defaultPlatformSettings } from '@/lib/db';
+import { TRIAL_DAYS } from '@/lib/pricingConfig';
+import { getLocalConversionCounters } from '@/lib/analytics';
 import { generateInvoicePdf } from '@/lib/invoicePdf';
-import { SubscriptionPayment, Merchant } from '@/lib/types';
+import { SubscriptionPayment, Merchant, SocialProofEntry, SocialProofEntryType } from '@/lib/types';
 import LanguageToggle from '@/components/LanguageToggle';
 import EnvBanner from '@/components/EnvBanner';
 import confetti from 'canvas-confetti';
@@ -40,6 +42,20 @@ export default function SuperAdminPage() {
   const [payments, setPayments] = useState<SubscriptionPayment[]>([]);
   const [merchants, setMerchants] = useState<Merchant[]>([]);
   const [deletedMerchants, setDeletedMerchants] = useState<Merchant[]>([]);
+  const [socialProofList, setSocialProofList] = useState<SocialProofEntry[]>([]);
+  const [spType, setSpType] = useState<SocialProofEntryType>('TESTIMONIAL');
+  const [spPerson, setSpPerson] = useState('');
+  const [spBusiness, setSpBusiness] = useState('');
+  const [spSector, setSpSector] = useState('');
+  const [spWilaya, setSpWilaya] = useState('');
+  const [spQuoteFr, setSpQuoteFr] = useState('');
+  const [spQuoteAr, setSpQuoteAr] = useState('');
+  const [spResultsFr, setSpResultsFr] = useState('');
+  const [spStatVal, setSpStatVal] = useState('');
+  const [spAuthorized, setSpAuthorized] = useState(false);
+  const [spPublished, setSpPublished] = useState(false);
+  const [extendingTrials, setExtendingTrials] = useState(false);
+  const [croCounters, setCroCounters] = useState<Record<string, number>>({});
   const [deleteModal, setDeleteModal] = useState<{
     merchant: Merchant;
     permanent: boolean;
@@ -71,6 +87,8 @@ export default function SuperAdminPage() {
     setPayments([...db.getPayments()]);
     setMerchants([...db.getMerchants()]);
     setDeletedMerchants([...db.getDeletedMerchants()]);
+    setSocialProofList([...db.getSocialProofEntries()]);
+    setCroCounters(getLocalConversionCounters());
     setOwnerWaInput(db.getOwnerWhatsapp());
     setOwnerIgInput(db.getOwnerInstagram());
     setLoadingSync(false);
@@ -102,7 +120,7 @@ CREATE TABLE IF NOT EXISTS platform_settings (
   id INT PRIMARY KEY DEFAULT 1,
   platform_name TEXT DEFAULT 'FidelityDZ',
   plan_price_dzd INT DEFAULT 3900,
-  trial_days INT DEFAULT 14,
+  trial_days INT DEFAULT 30,
   owner_account_name TEXT DEFAULT 'KAZI TANI MOHAMMED EL MEHDI',
   owner_rip_number TEXT DEFAULT '00799999004172668994',
   owner_ccp_number TEXT DEFAULT '41726689',
@@ -127,7 +145,7 @@ CREATE TABLE IF NOT EXISTS merchants (
   password TEXT NOT NULL DEFAULT '123456',
   logo_url TEXT,
   subscription_status TEXT DEFAULT 'TRIAL',
-  subscription_ends_at TIMESTAMPTZ DEFAULT (NOW() + INTERVAL '14 days'),
+  subscription_ends_at TIMESTAMPTZ DEFAULT (NOW() + INTERVAL '30 days'),
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -323,7 +341,7 @@ CREATE POLICY "subscription_payments_all" ON subscription_payments FOR ALL USING
 
     if (mode === 'TRIAL_14D') {
       nextStatus = 'TRIAL';
-      nextExpiry = new Date(Date.now() + 14 * 86400000).toISOString();
+      nextExpiry = new Date(Date.now() + TRIAL_DAYS * 86400000).toISOString();
     } else if (mode === 'EXPIRE_NOW') {
       nextStatus = 'EXPIRED';
       nextExpiry = new Date(Date.now() - 86400000).toISOString();
@@ -885,11 +903,28 @@ CREATE POLICY "subscription_payments_all" ON subscription_payments FOR ALL USING
           </div>
 
           <div className="bg-amber-50 rounded-3xl p-5 border border-amber-200 shadow-sm">
-            <span className="text-xs text-amber-800 font-bold">Commerces en Essai 14 Jours</span>
+            <span className="text-xs text-amber-800 font-bold">Commerces en Essai {TRIAL_DAYS} Jours</span>
             <div className="text-2xl font-black text-amber-600 mt-1">
               {trialMerchants.length}
             </div>
-            <span className="text-[11px] text-amber-700 font-semibold">Suivi & Relance WhatsApp</span>
+            <button
+              type="button"
+              disabled={extendingTrials}
+              onClick={async () => {
+                setExtendingTrials(true);
+                const res = await db.extendActiveTrials30dAsync();
+                setExtendingTrials(false);
+                if (res.success) {
+                  setActionSuccess(`${res.extended_count ?? 0} essai(s) actif(s) prolongé(s) jusqu’à ${TRIAL_DAYS} jours depuis leur création.`);
+                  loadData();
+                } else {
+                  setActionSuccess(res.error || 'Erreur lors de la prolongation des essais.');
+                }
+              }}
+              className="mt-2 text-[11px] font-bold text-[#047857] hover:underline disabled:opacity-50"
+            >
+              {extendingTrials ? 'Prolongation...' : `Prolonger les essais actifs à ${TRIAL_DAYS} j`}
+            </button>
           </div>
 
           <div className="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
@@ -973,17 +1008,17 @@ CREATE POLICY "subscription_payments_all" ON subscription_payments FOR ALL USING
           </div>
         </form>
 
-        {/* SECTION 1: NOUVEAUX ESSAIS 14 JOURS & RELANCE WHATSAPP */}
+        {/* SECTION 1: NOUVEAUX ESSAIS 30 JOURS & RELANCE WHATSAPP */}
         <section className="bg-amber-50/70 rounded-3xl p-6 border-2 border-amber-300/80 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <AlertTriangle className="w-5 h-5 text-amber-600" />
               <h2 className="text-lg font-extrabold text-slate-900">
-                🔔 Commerçants en Période d&apos;Essai 14 Jours ({trialMerchants.length})
+                Commerçants en période d&apos;essai {TRIAL_DAYS} jours ({trialMerchants.length})
               </h2>
             </div>
             <span className="text-xs font-bold text-amber-900">
-              Dès que les 14 jours se terminent, leur session se bloque automatiquement jusqu&apos;au paiement de 3 900 DZD.
+              Dès que les {TRIAL_DAYS} jours se terminent, la gestion se bloque jusqu&apos;au règlement de 3 900 DZD.
             </span>
           </div>
 
@@ -997,7 +1032,7 @@ CREATE POLICY "subscription_payments_all" ON subscription_payments FOR ALL USING
                   Math.ceil((new Date(m.subscription_ends_at).getTime() - Date.now()) / 86400000)
                 );
                 const waUrl = `https://wa.me/${formatWhatsAppPhone(m.phone)}?text=${encodeURIComponent(
-                  `Bonjour ${m.business_name}, bienvenue sur FidelityDZ ! Votre période d'essai de 14 jours est active (${daysRemaining} jours restants). Pour activer votre abonnement mensuel (3 900 DZD/mois), vous pouvez régler par BaridiMob (RIP : ${defaultPlatformSettings.owner_rip_number}) ou CCP (${defaultPlatformSettings.owner_ccp_number} Clé ${defaultPlatformSettings.owner_ccp_key} - ${defaultPlatformSettings.owner_account_name}).`
+                  `Bonjour ${m.business_name}, bienvenue sur FidelityDZ ! Votre période d'essai de ${TRIAL_DAYS} jours est active (${daysRemaining} jours restants). Pour activer votre abonnement mensuel (3 900 DZD/mois), vous pouvez régler par BaridiMob (RIP : ${defaultPlatformSettings.owner_rip_number}) ou CCP (${defaultPlatformSettings.owner_ccp_number} Clé ${defaultPlatformSettings.owner_ccp_key} - ${defaultPlatformSettings.owner_account_name}).`
                 )}`;
 
                 return (
@@ -1341,6 +1376,197 @@ CREATE POLICY "subscription_payments_all" ON subscription_payments FOR ALL USING
               })}
             </div>
           )}
+        </section>
+
+        {/* Corbeille / Trash Folder (Soft-Deleted Merchants) */}
+        {/* GESTION DES PREUVES SOCIALES VÉRIFIÉES & SUIVI CONVERSION CRO */}
+        <section className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-5">
+          <div>
+            <h2 className="text-lg font-extrabold text-slate-900">
+              Preuves sociales vérifiées ({socialProofList.length})
+            </h2>
+            <p className="text-xs text-slate-500">
+              Seules les entrées avec « Autorisation de publication vérifiée » cochée apparaissent publiquement. En l’absence d’entrée publiée, la section est masquée sur le site.
+            </p>
+          </div>
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!spBusiness.trim()) return;
+              const res = await db.saveSocialProofEntryAsync({
+                entry_type: spType,
+                merchant_person_name: spPerson.trim(),
+                business_name: spBusiness.trim(),
+                sector: spSector.trim(),
+                wilaya: spWilaya.trim(),
+                quote_fr: spQuoteFr.trim(),
+                quote_ar: spQuoteAr.trim(),
+                observed_results_fr: spResultsFr.trim(),
+                stat_value: spStatVal.trim(),
+                display_date: new Date().toLocaleDateString('fr-DZ'),
+                publication_authorized: spAuthorized,
+                is_published: spAuthorized && spPublished,
+              });
+              if (res.success) {
+                setSpPerson('');
+                setSpBusiness('');
+                setSpSector('');
+                setSpWilaya('');
+                setSpQuoteFr('');
+                setSpQuoteAr('');
+                setSpResultsFr('');
+                setSpStatVal('');
+                setSpAuthorized(false);
+                setSpPublished(false);
+                setActionSuccess('Preuve sociale enregistrée.');
+                loadData();
+              } else {
+                setActionSuccess(res.error || 'Erreur lors de l’enregistrement.');
+              }
+            }}
+            className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-50 border border-slate-200 p-4 rounded-2xl text-xs"
+          >
+            <select
+              aria-label="Type de preuve sociale"
+              value={spType}
+              onChange={(e) => setSpType(e.target.value as SocialProofEntryType)}
+              className="h-10 rounded-xl border border-slate-300 bg-white px-3"
+            >
+              <option value="TESTIMONIAL">Témoignage authentique</option>
+              <option value="PARTNER_LOGO">Logo partenaire autorisé</option>
+              <option value="CASE_STUDY">Étude de cas</option>
+              <option value="VERIFIED_STAT">Statistique vérifiée</option>
+            </select>
+            <input
+              type="text"
+              required
+              placeholder="Nom du commerce *"
+              value={spBusiness}
+              onChange={(e) => setSpBusiness(e.target.value)}
+              className="h-10 rounded-xl border border-slate-300 bg-white px-3"
+            />
+            <input
+              type="text"
+              placeholder="Nom du commerçant"
+              value={spPerson}
+              onChange={(e) => setSpPerson(e.target.value)}
+              className="h-10 rounded-xl border border-slate-300 bg-white px-3"
+            />
+            <input
+              type="text"
+              placeholder="Secteur d'activité"
+              value={spSector}
+              onChange={(e) => setSpSector(e.target.value)}
+              className="h-10 rounded-xl border border-slate-300 bg-white px-3"
+            />
+            <input
+              type="text"
+              placeholder="Wilaya"
+              value={spWilaya}
+              onChange={(e) => setSpWilaya(e.target.value)}
+              className="h-10 rounded-xl border border-slate-300 bg-white px-3"
+            />
+            <input
+              type="text"
+              placeholder="Résultat vérifié ou valeur stat"
+              value={spType === 'VERIFIED_STAT' ? spStatVal : spResultsFr}
+              onChange={(e) =>
+                spType === 'VERIFIED_STAT' ? setSpStatVal(e.target.value) : setSpResultsFr(e.target.value)
+              }
+              className="h-10 rounded-xl border border-slate-300 bg-white px-3"
+            />
+            <textarea
+              placeholder="Témoignage en français"
+              value={spQuoteFr}
+              onChange={(e) => setSpQuoteFr(e.target.value)}
+              className="md:col-span-2 rounded-xl border border-slate-300 bg-white p-3 min-h-[70px]"
+            />
+            <textarea
+              placeholder="الشهادة بالعربية"
+              value={spQuoteAr}
+              onChange={(e) => setSpQuoteAr(e.target.value)}
+              dir="rtl"
+              className="rounded-xl border border-slate-300 bg-white p-3 min-h-[70px]"
+            />
+            <div className="md:col-span-3 flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div className="flex flex-wrap items-center gap-4">
+                <label className="inline-flex items-center gap-2 font-semibold text-slate-800">
+                  <input
+                    type="checkbox"
+                    checked={spAuthorized}
+                    onChange={(e) => {
+                      setSpAuthorized(e.target.checked);
+                      if (!e.target.checked) setSpPublished(false);
+                    }}
+                  />
+                  <span>Autorisation de publication vérifiée</span>
+                </label>
+                <label className="inline-flex items-center gap-2 font-semibold text-slate-800">
+                  <input
+                    type="checkbox"
+                    disabled={!spAuthorized}
+                    checked={spPublished}
+                    onChange={(e) => setSpPublished(e.target.checked)}
+                  />
+                  <span>Publier sur le site</span>
+                </label>
+              </div>
+              <button
+                type="submit"
+                className="h-10 px-4 rounded-xl bg-[#047857] hover:bg-[#065F46] text-white font-semibold"
+              >
+                Enregistrer
+              </button>
+            </div>
+          </form>
+
+          {socialProofList.length > 0 && (
+            <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden text-xs">
+              {socialProofList.map((entry) => (
+                <div key={entry.id} className="p-3 bg-white flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="font-bold text-slate-900">{entry.business_name}</span>{' '}
+                    <span className="text-slate-500">({entry.entry_type}{entry.wilaya ? ` • ${entry.wilaya}` : ''})</span>
+                    {entry.quote_fr && <p className="text-slate-600 mt-0.5 line-clamp-1">{entry.quote_fr}</p>}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className={`px-2 py-0.5 rounded-full font-bold ${entry.is_published && entry.publication_authorized ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
+                      {entry.is_published && entry.publication_authorized ? 'Publié' : 'Masqué'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await db.deleteSocialProofEntryAsync(entry.id);
+                        loadData();
+                      }}
+                      className="text-red-600 font-bold hover:underline"
+                    >
+                      Supprimer
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Compteurs anonymes de conversion (local session) */}
+          <div className="pt-3 border-t border-slate-100 space-y-2">
+            <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wide">
+              Événements de conversion enregistrés (navigateur local, sans données personnelles)
+            </h3>
+            {Object.keys(croCounters).length === 0 ? (
+              <p className="text-xs text-slate-400">Aucun événement enregistré sur cet appareil.</p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {Object.entries(croCounters).map(([k, v]) => (
+                  <span key={k} className="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs font-mono text-slate-700">
+                    {k}: <strong>{v}</strong>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
         </section>
 
         {/* Corbeille / Trash Folder (Soft-Deleted Merchants) */}

@@ -556,7 +556,7 @@ export default function LoyaltyStudioPage() {
             </p>
           </div>
 
-          {/* NOUVEAU : SÉCURITÉ CAISSE (CODE PIN CAISSIER & COOLDOWN ANTI-FRAUDE) */}
+          {/* NOUVEAU : SÉCURITÉ CAISSE (CODE PIN CAISSIER & PROTECTION ANTI-DOUBLON) */}
           <div className="p-5 rounded-2xl bg-slate-900 text-white border border-slate-800 space-y-4">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center flex-shrink-0">
@@ -595,7 +595,7 @@ export default function LoyaltyStudioPage() {
               <div className="space-y-1.5 bg-slate-950/80 p-3.5 rounded-xl border border-slate-800">
                 <label className="text-xs font-bold text-amber-400 flex items-center gap-1.5">
                   <Clock className="w-3.5 h-3.5" />
-                  <span>Cooldown Anti-Fraude entre 2 scans</span>
+                  <span>Protection contre les doubles validations</span>
                 </label>
                 <select
                   aria-label="Délai Anti-Fraude entre 2 scans"

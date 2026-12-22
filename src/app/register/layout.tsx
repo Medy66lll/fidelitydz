@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Essai Gratuit 14 Jours — Créer ma Carte de Fidélité | FidelityDZ',
+  title: 'Essai gratuit 30 jours — Créer votre carte de fidélité | FidelityDZ',
   description:
-    'Créez votre programme de fidélité digital en 2 minutes sans carte bancaire. 14 jours d’essai gratuit pour commerces, cafés et boutiques en Algérie.',
+    'Créez votre compte FidelityDZ et configurez votre carte de fidélité digitale en quelques minutes. 30 jours d’essai gratuit sans engagement ni moyen de paiement requis.',
   alternates: { canonical: '/register' },
 };
 

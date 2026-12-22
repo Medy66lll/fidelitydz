@@ -1,179 +1,257 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useLanguage } from '@/context/LanguageContext';
 import { useMerchant } from '@/context/MerchantContext';
 import LanguageToggle from './LanguageToggle';
-import { QrCode, Store, Sparkles, Menu, X, Lock, Instagram } from 'lucide-react';
+import { SECTORS_DATA } from '@/lib/sectorsData';
+import { trackEvent } from '@/lib/analytics';
+import { QrCode, Menu, X, ChevronDown } from 'lucide-react';
 
 export default function Header() {
-  const { t, language } = useLanguage();
-  const { isAuthenticated, currentMerchant } = useMerchant();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
+  const { language } = useLanguage();
+  const { isAuthenticated } = useMerchant();
   const isAr = language === 'ar';
 
-  const navLinks = [
-    { href: '/#fonctionnement', labelFr: 'Fonctionnement', labelAr: 'كيف يعمل' },
-    { href: '/#demo', labelFr: 'Démo', labelAr: 'تجربة حية' },
-    { href: '/#tarif', labelFr: 'Tarif', labelAr: 'الأسعار' },
-  ];
+  const [scrolled, setScrolled] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sectorsMenuOpen, setSectorsMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const sectorsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    if (!sectorsMenuOpen) return;
+    const onClickOutside = (e: MouseEvent) => {
+      if (sectorsRef.current && !sectorsRef.current.contains(e.target as Node)) {
+        setSectorsMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSectorsMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onClickOutside);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onClickOutside);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [sectorsMenuOpen]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [mobileMenuOpen]);
+
+  const closeMobileMenu = () => {
+    setMobileMenuOpen(false);
+    menuButtonRef.current?.focus();
+  };
 
   return (
-    <header className="fixed top-0 inset-x-0 w-full z-50 bg-white/90 backdrop-blur-xl border-b border-slate-200/70 shadow-[0_4px_24px_rgba(0,0,0,0.03)] transition-all">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-20 flex items-center justify-between gap-2">
-        {/* Brand Logo */}
-        <div className="flex items-center gap-2.5 min-w-0 shrink-0">
-          <Link href="/" className="flex items-center gap-2 group focus:outline-none">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl fdz-oklab-accent-bg flex items-center justify-center text-slate-950 font-black shadow-lg shadow-emerald-500/25 group-hover:scale-105 group-hover:shadow-emerald-500/35 transition-all shrink-0">
-              <QrCode className="w-4 h-4 sm:w-5 sm:h-5 text-slate-950" />
-            </div>
-            <div className="flex flex-col">
-              <span className="font-black text-lg sm:text-xl tracking-tight text-slate-950 flex items-center gap-1 leading-none">
-                Fidelity<span className="text-emerald-500">DZ</span>
-              </span>
-              <span className="hidden xl:block text-[10px] text-slate-500 font-semibold tracking-wide mt-0.5">
-                {isAr ? 'منصة بطاقات الولاء الرقمية' : 'Fidélité Digitale Algérie'}
-              </span>
-            </div>
+    <header
+      className={`sticky top-0 inset-x-0 z-50 w-full bg-white/95 backdrop-blur-md border-b transition-shadow duration-[180ms] ${
+        scrolled ? 'border-slate-200 shadow-sm' : 'border-slate-200/70'
+      }`}
+    >
+      <div className="fdz-container h-16 lg:h-[72px] flex items-center justify-between gap-3">
+        {/* Gauche : Logo FidelityDZ */}
+        <Link href="/" className="flex items-center gap-2.5 shrink-0 focus:outline-none">
+          <div className="w-9 h-9 rounded-[10px] bg-[#047857] text-white flex items-center justify-center shrink-0">
+            <QrCode className="w-5 h-5" aria-hidden="true" />
+          </div>
+          <span className="font-heading font-bold text-lg tracking-tight text-[#0F172A]">
+            Fidelity<span className="text-[#047857]">DZ</span>
+          </span>
+        </Link>
+
+        {/* Centre : Navigation Desktop */}
+        <nav className="hidden lg:flex items-center gap-1" aria-label={isAr ? 'التنقل الرئيسي' : 'Navigation principale'}>
+          <Link
+            href="/#fonctionnement"
+            className="px-3.5 py-2 rounded-[10px] text-sm font-medium text-slate-600 hover:text-[#0F172A] hover:bg-slate-100 transition-colors whitespace-nowrap"
+          >
+            {isAr ? 'كيف يعمل' : 'Fonctionnement'}
+          </Link>
+          <Link
+            href="/#fonctionnalites"
+            className="px-3.5 py-2 rounded-[10px] text-sm font-medium text-slate-600 hover:text-[#0F172A] hover:bg-slate-100 transition-colors whitespace-nowrap"
+          >
+            {isAr ? 'المميزات' : 'Fonctionnalités'}
           </Link>
 
-          {/* 100% DZ Pill Badge */}
-          <div className="hidden 2xl:inline-flex items-center gap-1.5 bg-emerald-50/90 border border-emerald-200/80 px-2.5 py-1 rounded-full shadow-xs shrink-0">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span className="text-xs font-black text-emerald-800 tracking-tight">100% DZ</span>
-          </div>
-        </div>
-
-        {/* Desktop Nav */}
-        <nav className="hidden lg:flex items-center gap-1 shrink-0">
-          {navLinks.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              className="px-2.5 xl:px-3.5 py-2 rounded-xl text-xs xl:text-sm font-semibold text-slate-600 hover:text-slate-950 hover:bg-slate-100/80 transition-all whitespace-nowrap"
+          <div className="relative" ref={sectorsRef}>
+            <button
+              type="button"
+              aria-expanded={sectorsMenuOpen}
+              aria-haspopup="menu"
+              onClick={() => setSectorsMenuOpen((v) => !v)}
+              className="inline-flex items-center gap-1 px-3.5 py-2 rounded-[10px] text-sm font-medium text-slate-600 hover:text-[#0F172A] hover:bg-slate-100 transition-colors whitespace-nowrap"
             >
-              {isAr ? link.labelAr : link.labelFr}
-            </Link>
-          ))}
+              <span>{isAr ? 'حلول حسب النشاط' : 'Solutions par métier'}</span>
+              <ChevronDown
+                className={`w-4 h-4 transition-transform duration-[150ms] ${sectorsMenuOpen ? 'rotate-180' : ''}`}
+                aria-hidden="true"
+              />
+            </button>
+            {sectorsMenuOpen && (
+              <div
+                role="menu"
+                className="absolute top-full mt-2 start-0 w-[340px] bg-white border border-slate-200 rounded-[16px] shadow-lg p-2 grid grid-cols-1 gap-0.5 max-h-[70vh] overflow-y-auto"
+              >
+                <Link
+                  role="menuitem"
+                  href="/solutions"
+                  onClick={() => setSectorsMenuOpen(false)}
+                  className="px-3 py-2 rounded-[10px] text-sm font-semibold text-[#047857] hover:bg-[#ECFDF5]"
+                >
+                  {isAr ? 'عرض جميع الأنشطة (12)' : 'Voir tous les métiers (12)'}
+                </Link>
+                {SECTORS_DATA.map((sector) => (
+                  <Link
+                    role="menuitem"
+                    key={sector.slug}
+                    href={`/solutions/${sector.slug}`}
+                    onClick={() => setSectorsMenuOpen(false)}
+                    className="px-3 py-2 rounded-[10px] text-sm text-slate-700 hover:text-[#0F172A] hover:bg-slate-50"
+                  >
+                    {isAr ? sector.nameAr : sector.nameFr}
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <Link
+            href="/#tarifs"
+            className="px-3.5 py-2 rounded-[10px] text-sm font-medium text-slate-600 hover:text-[#0F172A] hover:bg-slate-100 transition-colors whitespace-nowrap"
+          >
+            {isAr ? 'الأسعار' : 'Tarifs'}
+          </Link>
+          <Link
+            href="/#faq"
+            className="px-3.5 py-2 rounded-[10px] text-sm font-medium text-slate-600 hover:text-[#0F172A] hover:bg-slate-100 transition-colors whitespace-nowrap"
+          >
+            {isAr ? 'المساعدة' : 'Aide'}
+          </Link>
         </nav>
 
-        {/* Action Controls */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <a
-            href="https://www.instagram.com/fidelity.dz"
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Suivre @fidelity.dz sur Instagram"
-            aria-label="Instagram @fidelity.dz"
-            className="hidden xl:inline-flex items-center gap-1.5 p-2 2xl:px-2.5 2xl:py-1.5 rounded-xl bg-pink-50 hover:bg-pink-100 text-pink-600 hover:text-pink-700 border border-pink-200/80 text-xs font-bold transition-all"
-          >
-            <Instagram className="w-4 h-4" />
-            <span className="hidden 2xl:inline">@fidelity.dz</span>
-          </a>
-
+        {/* Droite : Langue, Connexion, Essai gratuit */}
+        <div className="flex items-center gap-2 shrink-0">
           <LanguageToggle />
 
-          {/* Merchant Login or Dashboard */}
           <Link
             href={isAuthenticated ? '/dashboard' : '/login'}
-            className="inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold transition-all shadow-sm border border-slate-700/60 hover:border-emerald-500/40"
+            className="hidden sm:inline-flex items-center justify-center h-10 px-4 rounded-[10px] text-sm font-semibold text-slate-700 hover:text-[#0F172A] hover:bg-slate-100 border border-transparent transition-colors whitespace-nowrap"
           >
-            {isAuthenticated ? (
-              <>
-                <Store className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400 shrink-0" />
-                <span className="hidden sm:inline max-w-[140px] truncate">{currentMerchant?.business_name}</span>
-                <span className="sm:hidden">{isAr ? 'حسابي' : 'Espace'}</span>
-              </>
-            ) : (
-              <>
-                <Lock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400 shrink-0" />
-                <span className="hidden sm:inline">{t('merchant_login')}</span>
-                <span className="sm:hidden">{isAr ? 'دخول' : 'Connexion'}</span>
-              </>
-            )}
+            {isAuthenticated
+              ? isAr
+                ? 'لوحة التحكم'
+                : 'Tableau de bord'
+              : isAr
+              ? 'دخول'
+              : 'Connexion'}
           </Link>
 
-          {/* Start Free 14-day Trial CTA (Desktop & Tablet >= md) */}
           {!isAuthenticated && (
             <Link
               href="/register"
-              className="hidden md:inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap px-3.5 xl:px-4 py-2 rounded-xl fdz-oklab-accent-bg hover:brightness-105 text-slate-950 text-xs xl:text-sm font-extrabold shadow-md shadow-emerald-500/20 hover:shadow-emerald-500/30 transition-all hover:scale-[1.02]"
+              onClick={() => trackEvent('trial_cta_click', { source: 'header_desktop' })}
+              className="hidden md:inline-flex items-center justify-center h-10 px-4 rounded-[10px] bg-[#047857] hover:bg-[#065F46] text-white text-sm font-semibold shadow-sm transition-colors whitespace-nowrap"
             >
-              <Sparkles className="w-3.5 h-3.5 xl:w-4 xl:h-4 shrink-0" />
-              <span>{t('start_free')}</span>
+              {isAr ? 'تجربة مجانية' : 'Essai gratuit'}
             </Link>
           )}
 
-          {/* Mobile Menu Button */}
           <button
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="lg:hidden p-1.5 sm:p-2 rounded-xl text-slate-700 hover:text-slate-950 hover:bg-slate-100 border border-slate-200/60 shrink-0"
+            ref={menuButtonRef}
             type="button"
-            aria-label="Menu"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            aria-label={mobileMenuOpen ? (isAr ? 'إغلاق القائمة' : 'Fermer le menu') : isAr ? 'فتح القائمة' : 'Ouvrir le menu'}
             aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-nav-drawer"
+            className="lg:hidden inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-[10px] border border-slate-200 text-slate-700 hover:bg-slate-100"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
         </div>
       </div>
 
-      {/* Mobile Top CTA Bar (< md) — Toujours 100% visible sur portable */}
-      {!isAuthenticated && !mobileMenuOpen && (
-        <div className="md:hidden px-3 pb-2.5">
-          <Link
-            href="/register"
-            className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl fdz-oklab-accent-bg text-slate-950 text-xs font-extrabold shadow-sm shadow-emerald-500/20 whitespace-nowrap"
-          >
-            <Sparkles className="w-3.5 h-3.5 shrink-0" />
-            <span>{t('start_free')}</span>
-          </Link>
-        </div>
-      )}
-
-      {/* Mobile Drawer */}
+      {/* Menu Mobile Accessible */}
       {mobileMenuOpen && (
-        <div className="lg:hidden bg-white/95 backdrop-blur-2xl border-b border-slate-200 px-4 pt-3 pb-6 space-y-3 shadow-2xl">
-          <div className="flex flex-col space-y-1">
-            {navLinks.map((link) => (
+        <div
+          id="mobile-nav-drawer"
+          role="dialog"
+          aria-modal="true"
+          aria-label={isAr ? 'قائمة التنقل' : 'Menu de navigation'}
+          className="lg:hidden fixed inset-x-0 top-16 bottom-0 z-50 bg-white overflow-y-auto border-t border-slate-200 p-4 pb-safe flex flex-col gap-4 animate-fade-in"
+        >
+          <nav className="flex flex-col gap-1">
+            {[
+              { href: '/#fonctionnement', label: isAr ? 'كيف يعمل' : 'Fonctionnement' },
+              { href: '/#fonctionnalites', label: isAr ? 'المميزات' : 'Fonctionnalités' },
+              { href: '/demo', label: isAr ? 'تجربة تفاعلية' : 'Démonstration interactive' },
+              { href: '/solutions', label: isAr ? 'حلول حسب النشاط (12)' : 'Solutions par métier (12)' },
+              { href: '/#simulateur', label: isAr ? 'حاسبة المردودية' : 'Simulateur de rentabilité' },
+              { href: '/#tarifs', label: isAr ? 'الأسعار' : 'Tarifs' },
+              { href: '/#faq', label: isAr ? 'المساعدة والأسئلة الشائعة' : 'Aide et FAQ' },
+            ].map((item) => (
               <Link
-                key={link.href}
-                href={link.href}
-                onClick={() => setMobileMenuOpen(false)}
-                className="px-3.5 py-2.5 rounded-xl text-sm font-bold text-slate-800 hover:bg-slate-100/80 transition-colors"
+                key={item.href}
+                href={item.href}
+                onClick={closeMobileMenu}
+                className="flex items-center min-h-[48px] px-4 rounded-[12px] text-base font-medium text-slate-900 hover:bg-slate-100"
               >
-                {isAr ? link.labelAr : link.labelFr}
+                {item.label}
               </Link>
             ))}
-          </div>
-          <div className="pt-2 border-t border-slate-100 flex flex-col gap-2">
-            <Link
-              href="/register"
-              onClick={() => setMobileMenuOpen(false)}
-              className="w-full flex items-center justify-center gap-2 py-3 fdz-oklab-accent-bg text-slate-950 rounded-xl font-extrabold text-sm shadow-md"
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>{t('start_free')}</span>
-            </Link>
+          </nav>
+
+          <div className="mt-auto pt-4 border-t border-slate-200 flex flex-col gap-2.5">
+            {!isAuthenticated && (
+              <Link
+                href="/register"
+                onClick={() => {
+                  trackEvent('trial_cta_click', { source: 'header_mobile' });
+                  closeMobileMenu();
+                }}
+                className="w-full h-12 rounded-[12px] bg-[#047857] hover:bg-[#065F46] text-white font-semibold text-base flex items-center justify-center"
+              >
+                {isAr ? 'جرّب مجاناً لمدة 30 يوماً' : 'Essayer gratuitement pendant 30 jours'}
+              </Link>
+            )}
             <Link
               href={isAuthenticated ? '/dashboard' : '/login'}
-              onClick={() => setMobileMenuOpen(false)}
-              className="w-full flex items-center justify-center gap-2 py-2.5 bg-slate-900 text-white rounded-xl font-bold text-sm border border-slate-800"
+              onClick={closeMobileMenu}
+              className="w-full h-12 rounded-[12px] bg-white border border-slate-300 text-slate-900 font-semibold text-base flex items-center justify-center hover:bg-slate-50"
             >
-              <Lock className="w-4 h-4 text-emerald-400" />
-              <span>{isAuthenticated ? 'Mon Espace Commerçant' : 'Connexion Commerçant'}</span>
+              {isAuthenticated
+                ? isAr
+                  ? 'فتح لوحة التحكم'
+                  : 'Ouvrir mon tableau de bord'
+                : isAr
+                ? 'تسجيل الدخول'
+                : 'Connexion'}
             </Link>
-
-            <a
-              href="https://www.instagram.com/fidelity.dz"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full flex items-center justify-center gap-2 py-2.5 bg-gradient-to-r from-pink-500/10 via-rose-500/10 to-amber-500/10 border border-pink-300 text-pink-700 rounded-xl font-bold text-sm"
-            >
-              <Instagram className="w-4 h-4 text-pink-600" />
-              <span>Suivre @fidelity.dz sur Instagram</span>
-            </a>
           </div>
         </div>
       )}

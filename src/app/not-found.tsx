@@ -3,34 +3,33 @@ import { QrCode, ArrowLeft } from 'lucide-react';
 
 export default function NotFoundPage() {
   return (
-    <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-4 text-center">
-      <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-3xl p-8 space-y-5 shadow-2xl">
-        <div className="w-14 h-14 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto font-black text-xl">
-          <QrCode className="w-7 h-7" />
+    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex flex-col items-center justify-center p-4 text-center">
+      <div className="max-w-md w-full bg-white border border-slate-200 rounded-[20px] p-8 space-y-5 shadow-sm">
+        <div className="w-12 h-12 rounded-[12px] bg-[#ECFDF5] text-[#047857] flex items-center justify-center mx-auto">
+          <QrCode className="w-6 h-6" aria-hidden="true" />
         </div>
-        <span className="px-3 py-1 rounded-full bg-slate-800 text-slate-400 text-xs font-mono font-bold">
-          Erreur 404
+        <span className="inline-block px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold">
+          Page introuvable (404)
         </span>
-        <h1 className="text-2xl font-extrabold text-white tracking-tight">
-          Cette page est introuvable
+        <h1 className="text-2xl font-bold text-[#0F172A] tracking-tight">
+          Cette page n’existe pas
         </h1>
-        <p className="text-xs text-slate-400 leading-relaxed">
-          Le lien que vous avez suivi n&apos;existe pas ou a été déplacé. Retournez à l&apos;accueil FidelityDZ ou
-          connectez-vous à votre espace commerçant.
+        <p className="text-sm text-slate-600 leading-relaxed">
+          Le lien suivi n’existe pas ou a été déplacé. Retournez à l’accueil FidelityDZ ou connectez-vous à votre espace.
         </p>
         <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
           <Link
             href="/"
-            className="flex-1 py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 transition"
+            className="flex-1 h-11 px-4 rounded-[12px] bg-[#047857] hover:bg-[#065F46] text-white font-semibold text-sm flex items-center justify-center gap-1.5 transition-colors"
           >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Accueil FidelityDZ</span>
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+            <span>Accueil</span>
           </Link>
           <Link
             href="/login"
-            className="flex-1 py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs flex items-center justify-center transition"
+            className="flex-1 h-11 px-4 rounded-[12px] bg-white border border-slate-300 hover:bg-slate-50 text-[#0F172A] font-semibold text-sm flex items-center justify-center transition-colors"
           >
-            Espace Commerçant
+            Connexion
           </Link>
         </div>
       </div>
