@@ -1,51 +1,29 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useLanguage } from '@/context/LanguageContext';
-import LoyaltyPassSimulator from '@/components/LoyaltyPassSimulator';
-import { Button, Badge, Card, Input, Select, Tabs, Alert } from '@/components/ui';
+import { QRCodeSVG } from 'qrcode.react';
+import { Badge, Button } from '@/components/ui';
 import { trackEvent } from '@/lib/analytics';
+import { TRIAL_DAYS } from '@/lib/pricingConfig';
 import {
-  LayoutDashboard,
-  ScanLine,
-  Smartphone,
-  RotateCcw,
   Plus,
   Gift,
+  MessageCircle,
+  Tag,
+  RotateCcw,
   CheckCircle2,
-  Send,
-  Users,
-  Award,
-  ShoppingBag,
   ArrowRight,
-  Info,
+  Sparkles,
+  Stamp,
+  Coins,
+  X,
 } from 'lucide-react';
 
-type DemoRole = 'manager' | 'cashier' | 'customer';
-
-interface DemoClient {
-  id: string;
-  name: string;
-  phoneMasked: string;
-  stamps: number;
-  points: number;
-  visits: number;
-  rewardsAvailable: number;
-  lastVisitLabelFr: string;
-  lastVisitLabelAr: string;
-  inactiveDays: number;
-}
-
-interface DemoHistoryItem {
-  id: string;
-  clientName: string;
-  labelFr: string;
-  labelAr: string;
-  time: string;
-}
-
-export interface InteractiveSandboxDemoProps {
+interface InteractiveSandboxDemoProps {
+  compact?: boolean;
+  initialRole?: 'manager' | 'cashier' | 'customer';
   defaultProgramType?: 'STAMPS' | 'POINTS';
   defaultBusinessNameFr?: string;
   defaultBusinessNameAr?: string;
@@ -53,769 +31,479 @@ export interface InteractiveSandboxDemoProps {
   defaultRewardAr?: string;
   defaultStampsRequired?: number;
   defaultPrimaryColor?: string;
-  initialRole?: DemoRole;
-  compact?: boolean;
 }
 
-const COLOR_PRESETS = [
-  { name: 'Émeraude', primary: '#059669', bg: '#0F172A' },
-  { name: 'Forêt', primary: '#047857', bg: '#1E293B' },
-  { name: 'Ardoise', primary: '#0F172A', bg: '#334155' },
-  { name: 'Ambre', primary: '#D97706', bg: '#0F172A' },
-];
-
-function createInitialClients(stampsReq: number): DemoClient[] {
-  return [
-    {
-      id: 'c1',
-      name: 'Amine (démo)',
-      phoneMasked: '0550 •• •• 12',
-      stamps: Math.max(1, stampsReq - 2),
-      points: 85,
-      visits: Math.max(2, stampsReq - 2),
-      rewardsAvailable: 0,
-      lastVisitLabelFr: 'Aujourd’hui',
-      lastVisitLabelAr: 'اليوم',
-      inactiveDays: 0,
-    },
-    {
-      id: 'c2',
-      name: 'Sarah (démo)',
-      phoneMasked: '0661 •• •• 48',
-      stamps: stampsReq,
-      points: 130,
-      visits: stampsReq + 2,
-      rewardsAvailable: 1,
-      lastVisitLabelFr: 'Il y a 3 jours',
-      lastVisitLabelAr: 'منذ 3 أيام',
-      inactiveDays: 3,
-    },
-    {
-      id: 'c3',
-      name: 'Karim (démo)',
-      phoneMasked: '0770 •• •• 95',
-      stamps: 2,
-      points: 30,
-      visits: 2,
-      rewardsAvailable: 0,
-      lastVisitLabelFr: 'Il y a 38 jours',
-      lastVisitLabelAr: 'منذ 38 يوماً',
-      inactiveDays: 38,
-    },
-  ];
+interface CardNotification {
+  id: number;
+  type: 'whatsapp' | 'offer' | 'stamp' | 'reward';
+  title: string;
+  body: string;
+  time: string;
 }
 
 export default function InteractiveSandboxDemo({
-  defaultProgramType = 'STAMPS',
-  defaultBusinessNameFr = 'Café El Bahdja (Démo)',
-  defaultBusinessNameAr = 'مقهى البهجة (تجريبي)',
-  defaultRewardFr = '10e café offert',
-  defaultRewardAr = 'القهوة العاشرة مجاناً',
-  defaultStampsRequired = 9,
-  defaultPrimaryColor = '#059669',
-  initialRole = 'cashier',
   compact = false,
+  defaultProgramType = 'STAMPS',
+  defaultBusinessNameFr = 'Atelier El Bahia',
+  defaultBusinessNameAr = 'Atelier El Bahia',
+  defaultRewardFr,
+  defaultRewardAr,
+  defaultStampsRequired = 8,
 }: InteractiveSandboxDemoProps) {
   const { language } = useLanguage();
   const isAr = language === 'ar';
 
-  const [role, setRole] = useState<DemoRole>(initialRole);
-  const [hasInteracted, setHasInteracted] = useState(false);
-
-  // Configuration programme (partagée entre Gérant, Caissier et Client)
-  const [businessName, setBusinessName] = useState(isAr ? defaultBusinessNameAr : defaultBusinessNameFr);
   const [programType, setProgramType] = useState<'STAMPS' | 'POINTS'>(defaultProgramType);
-  const [stampsRequired, setStampsRequired] = useState(defaultStampsRequired);
-  const [rewardTitle, setRewardTitle] = useState(isAr ? defaultRewardAr : defaultRewardFr);
-  const [primaryColor, setPrimaryColor] = useState(defaultPrimaryColor);
-  const [backgroundColor, setBackgroundColor] = useState('#0F172A');
+  const stampsRequired = Math.max(4, Math.min(12, defaultStampsRequired));
+  const [stamps, setStamps] = useState(Math.max(1, stampsRequired - 2));
+  const [points, setPoints] = useState(650);
+  const [rewardsAvailable, setRewardsAvailable] = useState(0);
+  const [notification, setNotification] = useState<CardNotification | null>(null);
+  const [justAdded, setJustAdded] = useState(false);
 
-  // Données fictives strictement isolées (aucun appel réseau / aucune DB)
-  const [clients, setClients] = useState<DemoClient[]>(() => createInitialClients(defaultStampsRequired));
-  const [selectedClientId, setSelectedClientId] = useState('c1');
-  const [purchaseAmount, setPurchaseAmount] = useState('1200');
-  const [feedback, setFeedback] = useState<{ text: string; tone: 'success' | 'info' } | null>(null);
-  const [remindersSent, setRemindersSent] = useState<string[]>([]);
-  const [history, setHistory] = useState<DemoHistoryItem[]>([
-    {
-      id: 'h1',
-      clientName: 'Sarah (démo)',
-      labelFr: 'Récompense prête à utiliser',
-      labelAr: 'مكافأة جاهزة للاستعمال',
-      time: '10:15',
-    },
-    {
-      id: 'h2',
-      clientName: 'Amine (démo)',
-      labelFr: '+1 tampon validé en caisse',
-      labelAr: '+1 ختم مسجل في الكاشير',
-      time: '09:42',
-    },
-  ]);
+  const businessLabel = isAr ? defaultBusinessNameAr : defaultBusinessNameFr;
+  const pointsThreshold = 1000;
 
-  const activeClient = useMemo(
-    () => clients.find((c) => c.id === selectedClientId) || clients[0],
-    [clients, selectedClientId]
-  );
+  useEffect(() => {
+    if (!notification) return;
+    const timer = setTimeout(() => setNotification(null), 5500);
+    return () => clearTimeout(timer);
+  }, [notification]);
 
-  const markInteracted = (nextRole?: DemoRole) => {
-    if (!hasInteracted) {
-      setHasInteracted(true);
-      trackEvent('demo_start', { role: nextRole || role });
-    }
-  };
-
-  const handleRoleChange = (nextRole: DemoRole) => {
-    markInteracted(nextRole);
-    setRole(nextRole);
-    setFeedback(null);
-  };
-
-  const handleReset = () => {
-    setBusinessName(isAr ? defaultBusinessNameAr : defaultBusinessNameFr);
-    setProgramType(defaultProgramType);
-    setStampsRequired(defaultStampsRequired);
-    setRewardTitle(isAr ? defaultRewardAr : defaultRewardFr);
-    setPrimaryColor(defaultPrimaryColor);
-    setBackgroundColor('#0F172A');
-    setClients(createInitialClients(defaultStampsRequired));
-    setSelectedClientId('c1');
-    setPurchaseAmount('1200');
-    setRemindersSent([]);
-    setFeedback({
-      tone: 'info',
-      text: isAr ? 'تمت إعادة ضبط التجربة بنجاح.' : 'La démonstration a été réinitialisée.',
+  const showNotif = (type: CardNotification['type'], title: string, body: string) => {
+    setNotification({
+      id: Date.now(),
+      type,
+      title,
+      body,
+      time: isAr ? 'الآن' : 'À l’instant',
     });
-    setHistory([
-      {
-        id: 'h1',
-        clientName: 'Sarah (démo)',
-        labelFr: 'Récompense prête à utiliser',
-        labelAr: 'مكافأة جاهزة للاستعمال',
-        time: '10:15',
-      },
-    ]);
-  };
-
-  const timeNow = () => {
-    const d = new Date();
-    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   };
 
   const handleAddStampOrPoints = () => {
-    markInteracted();
+    trackEvent('demo_start', { action: 'add_progress' });
+    setJustAdded(true);
+    setTimeout(() => setJustAdded(false), 450);
+
     if (programType === 'STAMPS') {
-      setClients((prev) =>
-        prev.map((c) => {
-          if (c.id !== activeClient.id) return c;
-          const nextStamps = c.stamps + 1;
-          const unlocked = nextStamps >= stampsRequired;
-          return {
-            ...c,
-            stamps: unlocked ? stampsRequired : nextStamps,
-            visits: c.visits + 1,
-            rewardsAvailable: unlocked ? c.rewardsAvailable + (c.stamps < stampsRequired ? 1 : 0) : c.rewardsAvailable,
-            lastVisitLabelFr: 'À l’instant',
-            lastVisitLabelAr: 'الآن',
-            inactiveDays: 0,
-          };
-        })
-      );
-      setHistory((prev) => [
-        {
-          id: `h_${Date.now()}`,
-          clientName: activeClient.name,
-          labelFr: '+1 tampon ajouté (démo)',
-          labelAr: '+1 ختم تمت إضافته (تجريبي)',
-          time: timeNow(),
-        },
-        ...prev.slice(0, 4),
-      ]);
-      setFeedback({
-        tone: 'success',
-        text: isAr
-          ? `تمت إضافة ختم لبطاقة ${activeClient.name}. افتح تبويب «الزبون» لمشاهدة التحديث فوراً.`
-          : `1 tampon ajouté pour ${activeClient.name}. Passez à l’onglet « Client » pour voir la mise à jour instantanée.`,
-      });
+      const next = stamps + 1;
+      if (next >= stampsRequired) {
+        setStamps(0);
+        setRewardsAvailable((r) => r + 1);
+        showNotif(
+          'reward',
+          isAr ? 'مكافأة جاهزة للاستلام!' : 'Récompense débloquée !',
+          isAr
+            ? 'مبروك! ربحت الهدية المجانية عند Atelier El Bahia.'
+            : 'Bravo ! Votre cadeau fidélité est prêt chez Atelier El Bahia.'
+        );
+      } else {
+        setStamps(next);
+        showNotif(
+          'stamp',
+          isAr ? '+1 ختم مضاف لبطاقتك' : '+1 tampon ajouté à votre carte',
+          isAr
+            ? `أصبح لديك ${next}/${stampsRequired} أختام. باقي ${stampsRequired - next} للهدية!`
+            : `Vous avez ${next}/${stampsRequired} tampons. Plus que ${stampsRequired - next} avant votre cadeau !`
+        );
+      }
     } else {
-      const amount = Math.max(100, Number(purchaseAmount) || 0);
-      const addedPoints = Math.max(1, Math.floor(amount / 100));
-      setClients((prev) =>
-        prev.map((c) => {
-          if (c.id !== activeClient.id) return c;
-          const nextPoints = c.points + addedPoints;
-          return {
-            ...c,
-            points: nextPoints,
-            visits: c.visits + 1,
-            rewardsAvailable: nextPoints >= 100 ? Math.max(1, c.rewardsAvailable) : c.rewardsAvailable,
-            lastVisitLabelFr: 'À l’instant',
-            lastVisitLabelAr: 'الآن',
-            inactiveDays: 0,
-          };
-        })
-      );
-      setHistory((prev) => [
-        {
-          id: `h_${Date.now()}`,
-          clientName: activeClient.name,
-          labelFr: `+${addedPoints} points ajoutés (${amount} DZD)`,
-          labelAr: `+${addedPoints} نقطة (${amount} دج)`,
-          time: timeNow(),
-        },
-        ...prev.slice(0, 4),
-      ]);
-      setFeedback({
-        tone: 'success',
-        text: isAr
-          ? `تمت إضافة ${addedPoints} نقطة لبطاقة ${activeClient.name}.`
-          : `+${addedPoints} points crédités pour ${activeClient.name}.`,
-      });
+      const next = points + 150;
+      if (next >= pointsThreshold) {
+        setPoints(next - pointsThreshold);
+        setRewardsAvailable((r) => r + 1);
+        showNotif(
+          'reward',
+          isAr ? 'مكافأة جاهزة للاستلام!' : 'Récompense débloquée !',
+          isAr
+            ? 'مبروك! وصلت إلى 1000 نقطة وحصلت على تخفيض 500 دج.'
+            : 'Bravo ! Vous avez atteint 1 000 points : -500 DZD offerts.'
+        );
+      } else {
+        setPoints(next);
+        showNotif(
+          'stamp',
+          isAr ? '+150 نقطة مضافة' : '+150 points ajoutés',
+          isAr
+            ? `رصيدك الحالي ${next} نقطة (الهدف ${pointsThreshold} نقطة).`
+            : `Votre solde est de ${next} pts (objectif : ${pointsThreshold} pts).`
+        );
+      }
     }
-    trackEvent('demo_complete', { role: 'cashier' });
   };
 
   const handleRedeemReward = () => {
-    markInteracted();
-    setClients((prev) =>
-      prev.map((c) => {
-        if (c.id !== activeClient.id) return c;
-        return {
-          ...c,
-          stamps: programType === 'STAMPS' ? 0 : c.stamps,
-          points: programType === 'POINTS' ? Math.max(0, c.points - 100) : c.points,
-          rewardsAvailable: Math.max(0, c.rewardsAvailable - 1),
-        };
-      })
+    if (rewardsAvailable <= 0) return;
+    trackEvent('demo_complete', { action: 'redeem_reward' });
+    setRewardsAvailable((r) => Math.max(0, r - 1));
+    showNotif(
+      'reward',
+      isAr ? 'تم تسليم الهدية بنجاح' : 'Récompense validée en caisse',
+      isAr
+        ? 'شكراً لوفائك! تستمر بطاقتك في جمع النقاط للزيارة القادمة.'
+        : 'Merci pour votre fidélité ! Votre carte continue d’accumuler dès le prochain achat.'
     );
-    setHistory((prev) => [
-      {
-        id: `h_${Date.now()}`,
-        clientName: activeClient.name,
-        labelFr: `Récompense remise : ${rewardTitle}`,
-        labelAr: `تم تسليم المكافأة: ${rewardTitle}`,
-        time: timeNow(),
-      },
-      ...prev.slice(0, 4),
-    ]);
-    setFeedback({
-      tone: 'success',
-      text: isAr
-        ? `تم تأكيد تسليم المكافأة (${rewardTitle}) في التجربة.`
-        : `Récompense « ${rewardTitle} » validée et remise (simulation).`,
-    });
   };
 
-  const handleSimulateReminder = (client: DemoClient) => {
-    markInteracted();
-    setRemindersSent((prev) => (prev.includes(client.id) ? prev : [...prev, client.id]));
-    setFeedback({
-      tone: 'info',
-      text: isAr
-        ? `محاكاة: تم تجهيز رسالة تذكير لـ ${client.name} (لم يتم إرسال أي رسالة حقيقية).`
-        : `Simulation : message de relance préparé pour ${client.name} (aucun message réel envoyé).`,
-    });
+  const handleSimulateWhatsApp = () => {
+    trackEvent('demo_start', { action: 'simulate_whatsapp' });
+    showNotif(
+      'whatsapp',
+      'WhatsApp • Atelier El Bahia',
+      isAr
+        ? 'سلام أمين! اشتقنا لزيارتك 👋 باقي لك خطوات قليلة للهدية، مرحبا بك هذا الأسبوع!'
+        : 'Salam Amine ! Ça fait un moment 👋 Il ne vous manque presque rien pour votre cadeau, passez cette semaine !'
+    );
   };
 
-  const totalVisits = clients.reduce((sum, c) => sum + c.visits, 0);
-  const inactiveClients = clients.filter((c) => c.inactiveDays >= 30);
-  const rewardReady =
-    activeClient.rewardsAvailable > 0 ||
-    (programType === 'STAMPS' ? activeClient.stamps >= stampsRequired : activeClient.points >= 100);
+  const handleSimulateOffer = () => {
+    trackEvent('demo_start', { action: 'simulate_offer' });
+    showNotif(
+      'offer',
+      isAr ? 'عرض خاص من Atelier El Bahia' : 'Offre exclusive • Atelier El Bahia',
+      isAr
+        ? '🔥 هذا الأسبوع فقط: -20% + ختم إضافي هدية لكل زبائن البطاقة الرقمية!'
+        : '🔥 Cette semaine uniquement : -20 % + 1 tampon bonus offert aux membres fidèles !'
+    );
+  };
+
+  const handleReset = () => {
+    setStamps(6);
+    setPoints(650);
+    setRewardsAvailable(0);
+    setNotification(null);
+  };
+
+  const progressPct =
+    programType === 'STAMPS'
+      ? Math.min(100, Math.round((stamps / stampsRequired) * 100))
+      : Math.min(100, Math.round((points / pointsThreshold) * 100));
 
   return (
-    <div className="space-y-5">
-      {/* Bandeau d'isolation clair */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-[12px] bg-[#F1F5F9] border border-slate-200">
-        <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-700 font-medium">
-          <Info className="w-4 h-4 text-[#047857] shrink-0" aria-hidden="true" />
-          <span>
-            {isAr
-              ? 'بيئة تجربة معزولة — جميع البيانات هنا تجريبية ولا يتم إرسال أي رسالة حقيقية.'
-              : 'Démonstration isolée — données fictives uniquement, aucun envoi ni paiement réel.'}
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={handleReset}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-[#0F172A] px-3 py-1.5 rounded-[8px] bg-white border border-slate-300 shrink-0 self-start sm:self-auto"
-        >
-          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>{isAr ? 'إعادة ضبط التجربة' : 'Réinitialiser la démonstration'}</span>
-        </button>
-      </div>
+    <section id="demo" className={compact ? '' : 'fdz-section bg-white border-t border-slate-200'}>
+      <div className={compact ? 'space-y-6' : 'fdz-container space-y-10'}>
+        {!compact && (
+          <div className="max-w-2xl mx-auto text-center space-y-3">
+            <p className="text-sm font-semibold text-[#047857]">
+              {isAr ? 'جرّب بدون تسجيل' : 'Testez en 10 secondes sans créer de compte'}
+            </p>
+            <h2 className="fdz-h2 text-[#0F172A]">
+              {isAr
+                ? 'شاهد كيف تعمل بطاقة زبونك مباشرة'
+                : 'Testez une carte client virtuelle en direct'}
+            </h2>
+            <p className="text-base text-slate-600">
+              {isAr
+                ? 'اضغط على الأزرار لتجربة إضافة الأختام أو النقاط وإرسال تذكير واتساب أو عرض خاص مباشرة إلى هاتف الزبون.'
+                : 'Cliquez sur les actions pour ajouter un tampon, des points, ou envoyer une relance WhatsApp et une offre directement sur le téléphone du client.'}
+            </p>
+          </div>
+        )}
 
-      {/* Sélecteur des 3 rôles */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <Tabs<DemoRole>
-          ariaLabel={isAr ? 'اختر دور التجربة' : 'Choisir un rôle de démonstration'}
-          activeId={role}
-          onChange={handleRoleChange}
-          items={[
-            {
-              id: 'manager',
-              label: isAr ? 'المدير' : 'Gérant',
-              icon: <LayoutDashboard className="w-4 h-4" aria-hidden="true" />,
-            },
-            {
-              id: 'cashier',
-              label: isAr ? 'الكاشير' : 'Caissier',
-              icon: <ScanLine className="w-4 h-4" aria-hidden="true" />,
-            },
-            {
-              id: 'customer',
-              label: isAr ? 'الزبون' : 'Client',
-              icon: <Smartphone className="w-4 h-4" aria-hidden="true" />,
-            },
-          ]}
-        />
+        <div className="max-w-5xl mx-auto rounded-[24px] border border-slate-200 bg-[#F8FAFC] p-5 sm:p-8 shadow-sm">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            {/* Gauche : Carte virtuelle du client (Smartphone) */}
+            <div className="lg:col-span-6 flex justify-center">
+              <div className="relative w-full max-w-[340px] rounded-[32px] bg-[#0F172A] p-3 shadow-xl border-4 border-slate-800">
+                {/* Encoche téléphone */}
+                <div className="w-24 h-1.5 bg-slate-700 rounded-full mx-auto mb-2.5" aria-hidden="true" />
 
-        <span className="text-xs font-medium text-slate-600">
-          {isAr
-            ? 'أي تغيير في دور ينعكس مباشرة في الأدوار الأخرى.'
-            : 'Chaque action est synchronisée en direct entre les 3 rôles.'}
-        </span>
-      </div>
-
-      {feedback && (
-        <Alert tone={feedback.tone === 'success' ? 'success' : 'info'}>
-          {feedback.text}
-        </Alert>
-      )}
-
-      {/* Corps interactif selon le rôle */}
-      <div className={`grid grid-cols-1 lg:grid-cols-12 gap-6 items-start ${compact ? '' : 'pt-1'}`}>
-        <div className="lg:col-span-7">
-          {role === 'manager' && (
-            <Card className="space-y-6">
-              <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-4">
-                <div>
-                  <h3 className="text-lg font-semibold text-slate-900">
-                    {isAr ? 'لوحة تحكم المدير (تجريبية)' : 'Tableau de bord gérant (démo)'}
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    {isAr
-                      ? 'اضبط البرنامج وشاهد التغيير مباشرة على بطاقة الزبون.'
-                      : 'Configurez votre programme et voyez la carte client se mettre à jour à droite.'}
-                  </p>
-                </div>
-                <Badge tone="neutral">{isAr ? 'بيانات تجريبية' : 'Données fictives'}</Badge>
-              </div>
-
-              {/* KPIs fictifs clairement identifiés */}
-              <div className="grid grid-cols-3 gap-3">
-                <div className="p-3 rounded-[12px] bg-[#F8FAFC] border border-slate-200">
-                  <div className="flex items-center gap-1.5 text-xs text-slate-600">
-                    <Users className="w-3.5 h-3.5 text-[#047857]" aria-hidden="true" />
-                    <span>{isAr ? 'زبائن' : 'Clients'}</span>
-                  </div>
-                  <p className="text-xl font-bold text-slate-900 tabular-nums mt-1">{clients.length}</p>
-                </div>
-                <div className="p-3 rounded-[12px] bg-[#F8FAFC] border border-slate-200">
-                  <div className="flex items-center gap-1.5 text-xs text-slate-600">
-                    <ShoppingBag className="w-3.5 h-3.5 text-[#047857]" aria-hidden="true" />
-                    <span>{isAr ? 'زيارات' : 'Visites'}</span>
-                  </div>
-                  <p className="text-xl font-bold text-slate-900 tabular-nums mt-1">{totalVisits}</p>
-                </div>
-                <div className="p-3 rounded-[12px] bg-[#F8FAFC] border border-slate-200">
-                  <div className="flex items-center gap-1.5 text-xs text-slate-600">
-                    <Award className="w-3.5 h-3.5 text-[#047857]" aria-hidden="true" />
-                    <span>{isAr ? 'غائبون' : 'Inactifs'}</span>
-                  </div>
-                  <p className="text-xl font-bold text-slate-900 tabular-nums mt-1">{inactiveClients.length}</p>
-                </div>
-              </div>
-
-              {/* Paramètres live */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Input
-                  id="demo-biz-name"
-                  label={isAr ? 'اسم المحل' : 'Nom affiché sur la carte'}
-                  value={businessName}
-                  onChange={(e) => {
-                    markInteracted();
-                    setBusinessName(e.target.value);
-                  }}
-                />
-                <Select
-                  id="demo-program-type"
-                  label={isAr ? 'نوع البرنامج' : 'Type de fidélité'}
-                  value={programType}
-                  onChange={(e) => {
-                    markInteracted();
-                    setProgramType(e.target.value as 'STAMPS' | 'POINTS');
-                  }}
-                >
-                  <option value="STAMPS">{isAr ? 'نظام الأختام' : 'Fidélité par tampons'}</option>
-                  <option value="POINTS">{isAr ? 'نظام النقاط' : 'Fidélité par points'}</option>
-                </Select>
-                <Input
-                  id="demo-reward-title"
-                  label={isAr ? 'عنوان المكافأة' : 'Récompense offerte'}
-                  value={rewardTitle}
-                  onChange={(e) => {
-                    markInteracted();
-                    setRewardTitle(e.target.value);
-                  }}
-                />
-                {programType === 'STAMPS' && (
-                  <Select
-                    id="demo-stamps-req"
-                    label={isAr ? 'عدد الأختام المطلوب' : 'Tampons avant la récompense'}
-                    value={String(stampsRequired)}
-                    onChange={(e) => {
-                      markInteracted();
-                      setStampsRequired(Number(e.target.value));
-                    }}
-                  >
-                    {[5, 6, 7, 8, 9, 10].map((n) => (
-                      <option key={n} value={n}>
-                        {n} {isAr ? 'أختام' : 'tampons'}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </div>
-
-              {/* Couleurs */}
-              <div className="space-y-2">
-                <span className="block text-sm font-medium text-slate-800">
-                  {isAr ? 'لون البطاقة' : 'Couleurs de la carte'}
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  {COLOR_PRESETS.map((preset) => (
-                    <button
-                      key={preset.name}
-                      type="button"
-                      onClick={() => {
-                        markInteracted();
-                        setPrimaryColor(preset.primary);
-                        setBackgroundColor(preset.bg);
-                      }}
-                      className={`inline-flex items-center gap-2 px-3 py-2 rounded-[10px] border text-xs font-medium transition-colors ${
-                        primaryColor === preset.primary && backgroundColor === preset.bg
-                          ? 'border-[#047857] bg-[#ECFDF5] text-[#064E3B]'
-                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                {/* Écran téléphone */}
+                <div className="relative rounded-[24px] bg-slate-900 overflow-hidden min-h-[460px] flex flex-col justify-between p-4 text-white">
+                  {/* Notification push / WhatsApp / Offre en haut de l'écran de la carte virtuelle */}
+                  {notification && (
+                    <div
+                      key={notification.id}
+                      role="status"
+                      aria-live="polite"
+                      className={`absolute top-3 inset-x-3 z-20 rounded-[16px] p-3.5 shadow-2xl border animate-fade-in backdrop-blur-md ${
+                        notification.type === 'whatsapp'
+                          ? 'bg-[#064E3B]/95 border-[#34D399]/60 text-white'
+                          : notification.type === 'offer'
+                          ? 'bg-[#1E293B]/95 border-amber-400/70 text-white'
+                          : 'bg-white/95 border-emerald-300 text-[#0F172A]'
                       }`}
                     >
-                      <span
-                        className="w-3.5 h-3.5 rounded-full border border-white shadow-sm"
-                        style={{ backgroundColor: preset.primary }}
-                      />
-                      <span>{preset.name}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Clients fictifs + relance simulée */}
-              <div className="space-y-2.5 pt-2 border-t border-slate-100">
-                <h4 className="text-sm font-semibold text-slate-900">
-                  {isAr ? 'قائمة الزبائن التجريبيين' : 'Clients fictifs de démonstration'}
-                </h4>
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-[12px] overflow-hidden">
-                  {clients.map((c) => {
-                    const alreadyReminded = remindersSent.includes(c.id);
-                    return (
-                      <div key={c.id} className="p-3 bg-white flex flex-wrap items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-slate-900">{c.name}</p>
-                          <p className="text-xs text-slate-500">
-                            <span dir="ltr">{c.phoneMasked}</span> • {isAr ? c.lastVisitLabelAr : c.lastVisitLabelFr}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Badge tone={c.inactiveDays >= 30 ? 'warning' : 'success'}>
-                            {programType === 'STAMPS' ? `${c.stamps}/${stampsRequired}` : `${c.points} pts`}
-                          </Badge>
-                          {c.inactiveDays >= 30 && (
-                            <button
-                              type="button"
-                              onClick={() => handleSimulateReminder(c)}
-                              className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-[8px] border border-emerald-200 bg-[#ECFDF5] text-[#047857] hover:bg-[#D1FAE5]"
-                            >
-                              <Send className="w-3 h-3" aria-hidden="true" />
-                              <span>
-                                {alreadyReminded
-                                  ? isAr
-                                    ? 'تمت المحاكاة'
-                                    : 'Relance simulée'
-                                  : isAr
-                                  ? 'محاكاة تذكير'
-                                  : 'Simuler une relance'}
-                              </span>
-                            </button>
+                      <div className="flex items-start gap-2.5">
+                        <div
+                          className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+                            notification.type === 'whatsapp'
+                              ? 'bg-[#25D366] text-white'
+                              : notification.type === 'offer'
+                              ? 'bg-amber-400 text-slate-950'
+                              : 'bg-[#047857] text-white'
+                          }`}
+                        >
+                          {notification.type === 'whatsapp' ? (
+                            <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                          ) : notification.type === 'offer' ? (
+                            <Tag className="w-4 h-4" aria-hidden="true" />
+                          ) : notification.type === 'reward' ? (
+                            <Gift className="w-4 h-4" aria-hidden="true" />
+                          ) : (
+                            <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                           )}
                         </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-bold truncate">{notification.title}</p>
+                            <span className="text-[10px] opacity-75 shrink-0">{notification.time}</span>
+                          </div>
+                          <p className="text-[11px] leading-snug mt-0.5 opacity-95">{notification.body}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setNotification(null)}
+                          aria-label={isAr ? 'إغلاق الإشعار' : 'Fermer la notification'}
+                          className="p-0.5 opacity-70 hover:opacity-100"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
                       </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </Card>
-          )}
+                    </div>
+                  )}
 
-          {role === 'cashier' && (
-            <Card className="space-y-5">
-              <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-4">
-                <div>
-                  <h3 className="text-lg font-semibold text-slate-900">
-                    {isAr ? 'واجهة الكاشير السريعة (تجريبية)' : 'Écran caissier rapide (démo)'}
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    {isAr
-                      ? 'اختر زبوناً تجريبياً وأضف ختماً أو نقاطاً بضغطة واحدة.'
-                      : 'Sélectionnez une carte de démonstration puis validez un achat ou une récompense.'}
-                  </p>
-                </div>
-                <Badge tone="brand">{isAr ? 'محاكاة' : 'Simulation'}</Badge>
-              </div>
-
-              {/* Sélection de carte de démo */}
-              <div className="space-y-2">
-                <span className="block text-sm font-medium text-slate-800">
-                  {isAr ? '1. البطاقة الممسوحة :' : '1. Carte identifiée (scan simulé) :'}
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  {clients.map((c) => {
-                    const selected = c.id === activeClient.id;
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => {
-                          markInteracted();
-                          setSelectedClientId(c.id);
-                          setFeedback(null);
-                        }}
-                        className={`p-3 rounded-[12px] border text-start transition-colors ${
-                          selected
-                            ? 'border-[#047857] bg-[#ECFDF5]'
-                            : 'border-slate-200 bg-white hover:bg-slate-50'
-                        }`}
-                      >
-                        <p className="text-sm font-semibold text-slate-900 truncate">{c.name}</p>
-                        <p className="text-xs text-slate-500 tabular-nums mt-0.5" dir="ltr">
-                          {c.phoneMasked}
+                  {/* En-tête carte client */}
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-[11px] uppercase tracking-wider text-emerald-300 font-semibold">
+                          {isAr ? 'بطاقة الوفاء الرقمية' : 'Carte de fidélité digitale'}
                         </p>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                        <h3 className="text-lg font-bold text-white">{businessLabel}</h3>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full bg-white/10 text-[11px] font-semibold text-emerald-300">
+                        {isAr ? 'أمين ب.' : 'Amine B.'}
+                      </span>
+                    </div>
 
-              {/* Résumé client identifié */}
-              <div className="p-4 rounded-[12px] bg-[#F8FAFC] border border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="text-sm font-semibold text-slate-900">{activeClient.name}</p>
-                  <p className="text-xs text-slate-600 mt-0.5">
-                    {programType === 'STAMPS'
-                      ? isAr
-                        ? `التقدم الحالي: ${activeClient.stamps} من ${stampsRequired} أختام`
-                        : `Progression : ${activeClient.stamps} / ${stampsRequired} tampons`
-                      : isAr
-                      ? `الرصيد الحالي: ${activeClient.points} نقطة`
-                      : `Solde actuel : ${activeClient.points} points`}
-                  </p>
-                </div>
-                {rewardReady ? (
-                  <Badge tone="warning">
-                    <Gift className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>{isAr ? 'مكافأة متاحة' : 'Récompense disponible'}</span>
-                  </Badge>
-                ) : (
-                  <Badge tone="neutral">{isAr ? 'قيد التقدم' : 'En cours'}</Badge>
-                )}
-              </div>
-
-              {/* Actions caissier */}
-              {programType === 'POINTS' && (
-                <Input
-                  id="demo-purchase-amount"
-                  type="number"
-                  inputMode="numeric"
-                  min={100}
-                  step={100}
-                  label={isAr ? 'مبلغ الشراء (دج)' : 'Montant de l’achat (DZD)'}
-                  value={purchaseAmount}
-                  onChange={(e) => setPurchaseAmount(e.target.value)}
-                  helper={
-                    isAr
-                      ? '1 نقطة مقابل كل 100 دج'
-                      : 'Exemple : 1 point crédité pour 100 DZD d’achat'
-                  }
-                />
-              )}
-
-              <div className="flex flex-col sm:flex-row gap-3">
-                <Button
-                  size="lg"
-                  fullWidth
-                  leftIcon={<Plus className="w-5 h-5" aria-hidden="true" />}
-                  onClick={handleAddStampOrPoints}
-                >
-                  {programType === 'STAMPS'
-                    ? isAr
-                      ? 'إضافة ختم (+1)'
-                      : 'Ajouter 1 tampon'
-                    : isAr
-                    ? `إضافة نقاط (+${Math.max(1, Math.floor((Number(purchaseAmount) || 0) / 100))})`
-                    : `Ajouter +${Math.max(1, Math.floor((Number(purchaseAmount) || 0) / 100))} points`}
-                </Button>
-
-                {rewardReady && (
-                  <Button
-                    variant="secondary"
-                    size="lg"
-                    fullWidth
-                    leftIcon={<Gift className="w-5 h-5 text-[#047857]" aria-hidden="true" />}
-                    onClick={handleRedeemReward}
-                  >
-                    {isAr ? 'تسليم المكافأة' : 'Valider la récompense'}
-                  </Button>
-                )}
-              </div>
-
-              {/* Historique récent */}
-              <div className="pt-3 border-t border-slate-100 space-y-2">
-                <h4 className="text-xs font-semibold text-slate-500">
-                  {isAr ? 'آخر العمليات التجريبية' : 'Dernières actions simulées'}
-                </h4>
-                <ul className="space-y-1.5">
-                  {history.slice(0, 3).map((item) => (
-                    <li key={item.id} className="flex items-center justify-between text-xs text-slate-700">
-                      <span className="inline-flex items-center gap-1.5">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-[#047857]" aria-hidden="true" />
-                        <span>
-                          <strong>{item.clientName}</strong> — {isAr ? item.labelAr : item.labelFr}
+                    {/* Zone Tampons ou Points */}
+                    <div
+                      className={`rounded-[18px] bg-white/10 border border-white/15 p-4 space-y-3 transition-transform duration-200 ${
+                        justAdded ? 'scale-[1.02]' : 'scale-100'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-slate-300">
+                          {programType === 'STAMPS'
+                            ? isAr
+                              ? 'تقدّم الأختام'
+                              : 'Progression des tampons'
+                            : isAr
+                            ? 'رصيد النقاط'
+                            : 'Solde de points'}
                         </span>
-                      </span>
-                      <span className="text-slate-400 tabular-nums" dir="ltr">
-                        {item.time}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </Card>
-          )}
+                        <span className="font-bold text-emerald-300 tabular-nums" dir="ltr">
+                          {programType === 'STAMPS'
+                            ? `${stamps} / ${stampsRequired}`
+                            : `${points} / ${pointsThreshold} pts`}
+                        </span>
+                      </div>
 
-          {role === 'customer' && (
-            <Card className="space-y-5">
-              <div className="space-y-1 border-b border-slate-100 pb-4">
-                <h3 className="text-lg font-semibold text-slate-900">
-                  {isAr ? 'تجربة الزبون على هاتفه' : 'Ce que voit votre client sur son téléphone'}
+                      {programType === 'STAMPS' ? (
+                        <div className="grid grid-cols-4 gap-2">
+                          {Array.from({ length: stampsRequired }).map((_, i) => {
+                            const filled = i < stamps;
+                            return (
+                              <div
+                                key={i}
+                                className={`h-10 rounded-[10px] flex items-center justify-center text-xs font-bold border transition-all ${
+                                  filled
+                                    ? 'bg-[#059669] border-emerald-300 text-white shadow-sm'
+                                    : 'bg-slate-800/70 border-slate-700 text-slate-400'
+                                }`}
+                              >
+                                {filled ? <CheckCircle2 className="w-4 h-4" /> : i + 1}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          <div className="text-2xl font-bold text-white tabular-nums" dir="ltr">
+                            {points} <span className="text-xs font-medium text-emerald-300">pts</span>
+                          </div>
+                          <div className="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-[#059669] transition-all duration-300"
+                              style={{ width: `${progressPct}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      <p className="text-xs text-slate-200 flex items-center gap-1.5">
+                        <Gift className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
+                        <span>
+                          {programType === 'STAMPS'
+                            ? isAr
+                              ? defaultRewardAr || 'الهدية: الخدمة أو الطلب رقم 8 مجاناً'
+                              : defaultRewardFr || 'Cadeau : 8e visite ou article offert'
+                            : isAr
+                            ? 'الهدية: تخفيض 500 دج عند 1000 نقطة'
+                            : 'Cadeau : -500 DZD dès 1 000 points'}
+                        </span>
+                      </p>
+                    </div>
+
+                    {/* Badge récompense prête */}
+                    {rewardsAvailable > 0 && (
+                      <div className="rounded-[14px] bg-emerald-500/20 border border-emerald-400/50 p-3 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-emerald-200">
+                          <Sparkles className="w-4 h-4 text-emerald-300 shrink-0" />
+                          <span>
+                            {isAr
+                              ? `لديك ${rewardsAvailable} هدية جاهزة للاستعمال!`
+                              : `${rewardsAvailable} récompense prête à utiliser !`}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* QR Code client en bas de la carte */}
+                  <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between gap-3">
+                    <div className="bg-white p-2 rounded-[12px] shrink-0">
+                      <QRCodeSVG value="FIDELITYDZ-DEMO-CARD" size={64} />
+                    </div>
+                    <div className="text-xs text-slate-300 space-y-1">
+                      <p className="font-semibold text-white">
+                        {isAr ? 'كود الزبون للمسح' : 'QR code personnel'}
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        {isAr
+                          ? 'يُمسح في 3 ثوانٍ عند الكاشير، بدون تطبيق.'
+                          : 'Scanné en 3 secondes en caisse, sans application.'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Droite : Boutons d'action simples */}
+            <div className="lg:col-span-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Badge tone="neutral">
+                  {isAr ? 'محاكاة تفاعلية (بيانات تجريبية)' : 'Simulation interactive'}
+                </Badge>
+                <div className="inline-flex rounded-[10px] bg-white border border-slate-200 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setProgramType('STAMPS')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-xs font-semibold transition-colors ${
+                      programType === 'STAMPS'
+                        ? 'bg-[#047857] text-white'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Stamp className="w-3.5 h-3.5" />
+                    <span>{isAr ? 'أختام' : 'Tampons'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setProgramType('POINTS')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-xs font-semibold transition-colors ${
+                      programType === 'POINTS'
+                        ? 'bg-[#047857] text-white'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Coins className="w-3.5 h-3.5" />
+                    <span>{isAr ? 'نقاط' : 'Points'}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <h3 className="text-xl font-bold text-[#0F172A]">
+                  {isAr ? 'جرّب التفاعل مع بطاقة زبونك' : 'Cliquez pour tester chaque action'}
                 </h3>
                 <p className="text-sm text-slate-600">
                   {isAr
-                    ? 'بطاقة واضحة بدون تحميل أي تطبيق، يتجدد فيها التقدم مباشرة بعد كل شراء.'
-                    : 'Sa carte s’ouvre dans son navigateur, affiche sa progression et lui rappelle sa prochaine récompense.'}
+                    ? 'شاهد الإشعارات والنتيجة فوراً على شاشة البطاقة الرقمية المقابلة.'
+                    : 'Observez la mise à jour instantanée et les notifications directement sur la carte virtuelle.'}
                 </p>
               </div>
 
-              <div className="space-y-2">
-                <label className="block text-sm font-medium text-slate-800">
-                  {isAr ? 'معاينة بطاقة :' : 'Prévisualiser la carte de :'}
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {clients.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => setSelectedClientId(c.id)}
-                      className={`px-3.5 py-2 rounded-[10px] text-sm font-medium border transition-colors ${
-                        c.id === activeClient.id
-                          ? 'bg-[#047857] text-white border-[#047857]'
-                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                      }`}
-                    >
-                      {c.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="p-4 rounded-[12px] bg-[#F8FAFC] border border-slate-200 space-y-2 text-sm text-slate-700">
-                <p>
-                  <strong>{isAr ? 'المكافأة القادمة :' : 'Récompense :'}</strong> {rewardTitle}
-                </p>
-                <p>
-                  <strong>{isAr ? 'الحالة :' : 'Statut :'}</strong>{' '}
-                  {rewardReady
-                    ? isAr
-                      ? 'المكافأة جاهزة للاستعمال عند الصندوق'
-                      : 'Récompense débloquée et prête à être utilisée en caisse'
-                    : programType === 'STAMPS'
-                    ? isAr
-                      ? `متبقٍ ${Math.max(0, stampsRequired - activeClient.stamps)} أختام`
-                      : `Encore ${Math.max(0, stampsRequired - activeClient.stamps)} tampon(s) avant la récompense`
-                    : isAr
-                    ? `رصيدك الحالي ${activeClient.points} نقطة`
-                    : `Solde actuel de ${activeClient.points} points`}
-                </p>
-              </div>
-
-              {rewardReady && (
-                <Button
-                  size="md"
-                  variant="secondary"
-                  leftIcon={<Gift className="w-4 h-4 text-[#047857]" aria-hidden="true" />}
-                  onClick={handleRedeemReward}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={handleAddStampOrPoints}
+                  className="h-14 px-4 rounded-[14px] bg-[#047857] hover:bg-[#065F46] text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-sm transition-colors"
                 >
-                  {isAr ? 'محاكاة استعمال المكافأة' : 'Simuler l’utilisation de la récompense'}
-                </Button>
-              )}
-            </Card>
-          )}
-        </div>
+                  <Plus className="w-4 h-4 shrink-0" />
+                  <span>
+                    {programType === 'STAMPS'
+                      ? isAr
+                        ? 'إضافة +1 ختم'
+                        : 'Ajouter +1 tampon'
+                      : isAr
+                      ? 'إضافة +150 نقطة'
+                      : 'Ajouter +150 points'}
+                  </span>
+                </button>
 
-        {/* Colonne aperçu carte réelle en direct */}
-        <div className="lg:col-span-5 flex flex-col items-center gap-4">
-          <LoyaltyPassSimulator
-            businessName={businessName}
-            programType={programType}
-            stampsCount={activeClient.stamps}
-            stampsRequired={stampsRequired}
-            pointsCount={activeClient.points}
-            rewardTitleFr={rewardTitle}
-            rewardTitleAr={rewardTitle}
-            primaryColor={primaryColor}
-            backgroundColor={backgroundColor}
-            customerName={activeClient.name}
-            customerPhone={activeClient.phoneMasked}
-            qrToken={`demo-${activeClient.id}`}
-            isArabic={isAr}
-          />
-          <p className="text-xs text-slate-500 text-center">
-            {isAr ? 'بطاقة تجريبية — تتحدث فوراً مع كل إجراء' : 'Aperçu en direct — réagit à chaque action'}
-          </p>
+                <button
+                  type="button"
+                  onClick={handleRedeemReward}
+                  disabled={rewardsAvailable <= 0}
+                  className={`h-14 px-4 rounded-[14px] font-semibold text-sm flex items-center justify-center gap-2 border transition-colors ${
+                    rewardsAvailable > 0
+                      ? 'bg-[#ECFDF5] border-[#047857] text-[#047857] hover:bg-[#D1FAE5]'
+                      : 'bg-white border-slate-200 text-slate-400 cursor-not-allowed'
+                  }`}
+                >
+                  <Gift className="w-4 h-4 shrink-0" />
+                  <span>
+                    {isAr ? 'تسليم الهدية' : 'Valider la récompense'}
+                    {rewardsAvailable > 0 ? ` (${rewardsAvailable})` : ''}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleSimulateWhatsApp}
+                  className="h-14 px-4 rounded-[14px] bg-white hover:bg-emerald-50 border border-slate-300 hover:border-emerald-400 text-[#0F172A] font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
+                >
+                  <MessageCircle className="w-4 h-4 text-[#047857] shrink-0" />
+                  <span>{isAr ? 'محاكاة تذكير واتساب' : 'Simuler relance WhatsApp'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleSimulateOffer}
+                  className="h-14 px-4 rounded-[14px] bg-white hover:bg-amber-50 border border-slate-300 hover:border-amber-400 text-[#0F172A] font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Tag className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>{isAr ? 'محاكاة إرسال عرض' : 'Simuler une offre promo'}</span>
+                </button>
+              </div>
+
+              <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#0F172A]"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{isAr ? 'إعادة الضبط' : 'Réinitialiser'}</span>
+                </button>
+
+                <Link href="/register">
+                  <Button
+                    size="md"
+                    rightIcon={<ArrowRight className="w-4 h-4 rtl:rotate-180" />}
+                    onClick={() => trackEvent('trial_cta_click', { source: 'interactive_demo' })}
+                  >
+                    {isAr ? `جرّب مجاناً لمدة ${TRIAL_DAYS} يوماً` : `Créer ma carte (${TRIAL_DAYS} j gratuits)`}
+                  </Button>
+                </Link>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
-
-      {/* CTA final du parcours */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-5 rounded-[16px] bg-[#ECFDF5] border border-emerald-200">
-        <div className="space-y-1 text-center sm:text-start">
-          <p className="text-base font-semibold text-[#0F172A]">
-            {isAr
-              ? 'جاهز لتجربة FidelityDZ مع زبائنك الحقيقيين؟'
-              : 'Prêt à lancer la même carte dans votre commerce ?'}
-          </p>
-          <p className="text-sm text-slate-700">
-            {isAr
-              ? '30 يوماً مجاناً بدون التزام وبدون وسيلة دفع مسبقة.'
-              : '30 jours d’essai gratuit, sans engagement et sans moyen de paiement requis.'}
-          </p>
-        </div>
-        <Link
-          href="/register"
-          onClick={() => trackEvent('trial_cta_click', { source: 'interactive_demo' })}
-          className="inline-flex items-center justify-center gap-2 h-12 px-6 rounded-[12px] bg-[#047857] hover:bg-[#065F46] text-white text-sm font-semibold whitespace-nowrap shrink-0 transition-colors"
-        >
-          <span>{isAr ? 'جرّب مجاناً لمدة 30 يوماً' : 'Essayer gratuitement pendant 30 jours'}</span>
-          <ArrowRight className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />
-        </Link>
-      </div>
-    </div>
+    </section>
   );
 }

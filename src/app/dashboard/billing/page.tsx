@@ -6,7 +6,15 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useMerchant } from '@/context/MerchantContext';
 import AlgerianPaymentBadges from '@/components/AlgerianPaymentBadges';
 import { db, defaultPlatformSettings, generateUuid } from '@/lib/db';
-import { calculateMonthlyTotalDzd, formatDzd } from '@/lib/pricingConfig';
+import {
+  ADDON_PRICING_DZD,
+  BASE_PLAN_PRICE_DZD,
+  LAUNCH_OFFER_MAX_MERCHANTS,
+  LAUNCH_OFFER_MONTHS,
+  LAUNCH_OFFER_TOTAL_3M_DZD,
+  calculateMonthlyTotalDzd,
+  formatDzd,
+} from '@/lib/pricingConfig';
 import { validateUploadedFile } from '@/lib/validation';
 import { SubscriptionPayment, PaymentMethod } from '@/lib/types';
 import { generateInvoicePdf } from '@/lib/invoicePdf';
@@ -149,7 +157,11 @@ Merci de mettre à jour mes limites sur le serveur Supabase.`;
           {t('billing_title')}
         </h2>
         <p className="text-sm text-slate-600">
-          Forfait de base : <strong className="text-slate-900">3 900 DZD / mois</strong> (100 cartes actives incluses, extensions mensuelles optionnelles).
+          Offre lancement ({LAUNCH_OFFER_MAX_MERCHANTS} premiers commerçants) :{' '}
+          <strong className="text-emerald-700">
+            {formatDzd(LAUNCH_OFFER_TOTAL_3M_DZD)} total pour les {LAUNCH_OFFER_MONTHS} premiers mois
+          </strong>
+          , puis <strong className="text-slate-900">{formatDzd(BASE_PLAN_PRICE_DZD)} / mois</strong> (100 cartes actives incluses).
         </p>
       </div>
 
@@ -450,113 +462,113 @@ Merci de mettre à jour mes limites sur le serveur Supabase.`;
                 onChange={(e) => setAddonCardsPack(Number(e.target.value))}
                 className="w-full bg-white border border-slate-300 rounded-xl py-2 px-2.5 text-xs font-bold text-slate-800"
               >
-                <option value={100}>+100 cartes (+500 DZD / mois)</option>
-                <option value={200}>+200 cartes (+1 000 DZD / mois)</option>
-                <option value={300}>+300 cartes (+1 500 DZD / mois)</option>
-                <option value={500}>+500 cartes (+2 500 DZD / mois)</option>
-                <option value={1000}>+1 000 cartes (+5 000 DZD / mois)</option>
+                <option value={100}>+100 cartes (+{formatDzd(ADDON_PRICING_DZD.cardsPer100)} / mois)</option>
+                <option value={200}>+200 cartes (+{formatDzd(ADDON_PRICING_DZD.cardsPer100 * 2)} / mois)</option>
+                <option value={300}>+300 cartes (+{formatDzd(ADDON_PRICING_DZD.cardsPer100 * 3)} / mois)</option>
+                <option value={500}>+500 cartes (+{formatDzd(ADDON_PRICING_DZD.cardsPer100 * 5)} / mois)</option>
+                <option value={1000}>+1 000 cartes (+{formatDzd(ADDON_PRICING_DZD.cardsPer100 * 10)} / mois)</option>
               </select>
             </div>
             <a
-              href={getWhatsAppAddonUrl(`+${addonCardsPack} Cartes Clients`, `+${(addonCardsPack / 100) * 500} DZD / mois`)}
+              href={getWhatsAppAddonUrl(`+${addonCardsPack} Cartes Clients`, `+${formatDzd((addonCardsPack / 100) * ADDON_PRICING_DZD.cardsPer100)} / mois`)}
               target="_blank"
               rel="noreferrer"
               className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold rounded-xl text-center transition-colors"
             >
-              Commander +{addonCardsPack} cartes ({(addonCardsPack / 100) * 500} DZD)
+              Commander +{addonCardsPack} cartes ({formatDzd((addonCardsPack / 100) * ADDON_PRICING_DZD.cardsPer100)})
             </a>
           </div>
 
-          {/* 2. Notifications Push : +100 push = +400 DZD */}
+          {/* 2. Notifications Push */}
           <div className="bg-slate-50 border border-slate-200 p-4 rounded-2xl flex flex-col justify-between gap-3">
             <div className="space-y-2">
               <span className="text-[10px] uppercase font-bold text-slate-500">Notifications Push / Semaine</span>
               <div className="text-xl font-black text-slate-900">
                 {currentMerchant?.max_push_per_week || 100} <span className="text-xs font-semibold text-slate-500">push / semaine</span>
               </div>
-              <p className="text-[11px] font-bold text-blue-700">Tarif : +400 DZD / mois par +100 push</p>
+              <p className="text-[11px] font-bold text-blue-700">Tarif : +{formatDzd(ADDON_PRICING_DZD.pushPer100PerWeek)} / mois par +100 push</p>
               <select aria-label="Champ de formulaire"
                 value={addonPushPack}
                 onChange={(e) => setAddonPushPack(Number(e.target.value))}
                 className="w-full bg-white border border-slate-300 rounded-xl py-2 px-2.5 text-xs font-bold text-slate-800"
               >
-                <option value={100}>+100 push/sem (+400 DZD / mois)</option>
-                <option value={200}>+200 push/sem (+800 DZD / mois)</option>
-                <option value={300}>+300 push/sem (+1 200 DZD / mois)</option>
-                <option value={500}>+500 push/sem (+2 000 DZD / mois)</option>
-                <option value={1000}>+1 000 push/sem (+4 000 DZD / mois)</option>
+                <option value={100}>+100 push/sem (+{formatDzd(ADDON_PRICING_DZD.pushPer100PerWeek)} / mois)</option>
+                <option value={200}>+200 push/sem (+{formatDzd(ADDON_PRICING_DZD.pushPer100PerWeek * 2)} / mois)</option>
+                <option value={300}>+300 push/sem (+{formatDzd(ADDON_PRICING_DZD.pushPer100PerWeek * 3)} / mois)</option>
+                <option value={500}>+500 push/sem (+{formatDzd(ADDON_PRICING_DZD.pushPer100PerWeek * 5)} / mois)</option>
+                <option value={1000}>+1 000 push/sem (+{formatDzd(ADDON_PRICING_DZD.pushPer100PerWeek * 10)} / mois)</option>
               </select>
             </div>
             <a
-              href={getWhatsAppAddonUrl(`+${addonPushPack} Notifications Push / semaine`, `+${(addonPushPack / 100) * 400} DZD / mois`)}
+              href={getWhatsAppAddonUrl(`+${addonPushPack} Notifications Push / semaine`, `+${formatDzd((addonPushPack / 100) * ADDON_PRICING_DZD.pushPer100PerWeek)} / mois`)}
               target="_blank"
               rel="noreferrer"
               className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold rounded-xl text-center transition-colors"
             >
-              Commander +{addonPushPack} push ({(addonPushPack / 100) * 400} DZD)
+              Commander +{addonPushPack} push ({formatDzd((addonPushPack / 100) * ADDON_PRICING_DZD.pushPer100PerWeek)})
             </a>
           </div>
 
-          {/* 3. Offres Promotionnelles : +1 offre = +300 DZD */}
+          {/* 3. Offres Promotionnelles */}
           <div className="bg-slate-50 border border-slate-200 p-4 rounded-2xl flex flex-col justify-between gap-3">
             <div className="space-y-2">
               <span className="text-[10px] uppercase font-bold text-slate-500">Offres Ciblées Actives</span>
               <div className="text-xl font-black text-slate-900">
                 {currentMerchant?.max_active_offers || 3} <span className="text-xs font-semibold text-slate-500">offres incluses</span>
               </div>
-              <p className="text-[11px] font-bold text-purple-700">Tarif : +300 DZD / mois par +1 offre</p>
+              <p className="text-[11px] font-bold text-purple-700">Tarif : +{formatDzd(ADDON_PRICING_DZD.extraOffer)} / mois par +1 offre</p>
               <select aria-label="Champ de formulaire"
                 value={addonOffersPack}
                 onChange={(e) => setAddonOffersPack(Number(e.target.value))}
                 className="w-full bg-white border border-slate-300 rounded-xl py-2 px-2.5 text-xs font-bold text-slate-800"
               >
-                <option value={1}>+1 offre active (+300 DZD / mois)</option>
-                <option value={2}>+2 offres actives (+600 DZD / mois)</option>
-                <option value={3}>+3 offres actives (+900 DZD / mois)</option>
-                <option value={5}>+5 offres actives (+1 500 DZD / mois)</option>
-                <option value={10}>+10 offres actives (+3 000 DZD / mois)</option>
+                <option value={1}>+1 offre active (+{formatDzd(ADDON_PRICING_DZD.extraOffer)} / mois)</option>
+                <option value={2}>+2 offres actives (+{formatDzd(ADDON_PRICING_DZD.extraOffer * 2)} / mois)</option>
+                <option value={3}>+3 offres actives (+{formatDzd(ADDON_PRICING_DZD.extraOffer * 3)} / mois)</option>
+                <option value={5}>+5 offres actives (+{formatDzd(ADDON_PRICING_DZD.extraOffer * 5)} / mois)</option>
+                <option value={10}>+10 offres actives (+{formatDzd(ADDON_PRICING_DZD.extraOffer * 10)} / mois)</option>
               </select>
             </div>
             <a
-              href={getWhatsAppAddonUrl(`+${addonOffersPack} Offre(s) Promotionnelle(s)`, `+${addonOffersPack * 300} DZD / mois`)}
+              href={getWhatsAppAddonUrl(`+${addonOffersPack} Offre(s) Promotionnelle(s)`, `+${formatDzd(addonOffersPack * ADDON_PRICING_DZD.extraOffer)} / mois`)}
               target="_blank"
               rel="noreferrer"
               className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold rounded-xl text-center transition-colors"
             >
-              Commander +{addonOffersPack} offre(s) ({addonOffersPack * 300} DZD)
+              Commander +{addonOffersPack} offre(s) ({formatDzd(addonOffersPack * ADDON_PRICING_DZD.extraOffer)})
             </a>
           </div>
 
-          {/* 4. Appareils / Caissiers simultanés : +1 appareil = +500 DZD */}
+          {/* 4. Appareils / Caissiers simultanés */}
           <div className="bg-slate-50 border border-slate-200 p-4 rounded-2xl flex flex-col justify-between gap-3">
             <div className="space-y-2">
               <span className="text-[10px] uppercase font-bold text-slate-500">Appareils Connectés (Users)</span>
               <div className="text-xl font-black text-slate-900">
                 {currentMerchant?.max_users || 2} <span className="text-xs font-semibold text-slate-500">appareils simultanés</span>
               </div>
-              <p className="text-[11px] font-bold text-amber-700">Tarif : +500 DZD / mois par +1 appareil</p>
+              <p className="text-[11px] font-bold text-amber-700">Tarif : +{formatDzd(ADDON_PRICING_DZD.extraUser)} / mois par +1 appareil</p>
               <select aria-label="Champ de formulaire"
                 value={addonUsersPack}
                 onChange={(e) => setAddonUsersPack(Number(e.target.value))}
                 className="w-full bg-white border border-slate-300 rounded-xl py-2 px-2.5 text-xs font-bold text-slate-800"
               >
-                <option value={1}>+1 appareil caissier (+500 DZD / mois)</option>
-                <option value={2}>+2 appareils caissiers (+1 000 DZD / mois)</option>
-                <option value={3}>+3 appareils caissiers (+1 500 DZD / mois)</option>
-                <option value={5}>+5 appareils caissiers (+2 500 DZD / mois)</option>
+                <option value={1}>+1 appareil caissier (+{formatDzd(ADDON_PRICING_DZD.extraUser)} / mois)</option>
+                <option value={2}>+2 appareils caissiers (+{formatDzd(ADDON_PRICING_DZD.extraUser * 2)} / mois)</option>
+                <option value={3}>+3 appareils caissiers (+{formatDzd(ADDON_PRICING_DZD.extraUser * 3)} / mois)</option>
+                <option value={5}>+5 appareils caissiers (+{formatDzd(ADDON_PRICING_DZD.extraUser * 5)} / mois)</option>
               </select>
             </div>
             <a
-              href={getWhatsAppAddonUrl(`+${addonUsersPack} Appareil(s) Simultané(s)`, `+${addonUsersPack * 500} DZD / mois`)}
+              href={getWhatsAppAddonUrl(`+${addonUsersPack} Appareil(s) Simultané(s)`, `+${formatDzd(addonUsersPack * ADDON_PRICING_DZD.extraUser)} / mois`)}
               target="_blank"
               rel="noreferrer"
               className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold rounded-xl text-center transition-colors"
             >
-              Commander +{addonUsersPack} appareil(s) ({addonUsersPack * 500} DZD)
+              Commander +{addonUsersPack} appareil(s) ({formatDzd(addonUsersPack * ADDON_PRICING_DZD.extraUser)})
             </a>
           </div>
 
-          {/* 5. Multi-Locaux : +1 local = +1 500 DZD */}
+          {/* 5. Multi-Locaux */}
           <div className="bg-emerald-50/70 border-2 border-emerald-300 p-4 rounded-2xl flex flex-col justify-between gap-3 sm:col-span-2">
             <div className="space-y-2">
               <span className="text-[10px] uppercase font-black text-emerald-800">
@@ -566,27 +578,27 @@ Merci de mettre à jour mes limites sur le serveur Supabase.`;
                 {currentMerchant?.max_locations || 1} <span className="text-xs font-bold text-emerald-700">point(s) de vente autorisé(s)</span>
               </div>
               <p className="text-xs text-slate-700 leading-relaxed">
-                Tarif fixe : <strong>+1 500 DZD / mois par local supplémentaire</strong>. Chaque point de vente dispose de son propre profil, sa propre carte personnalisable, son QR code et ses statistiques, accessible depuis le sélecteur de votre menu latéral.
+                Tarif fixe : <strong>+{formatDzd(ADDON_PRICING_DZD.extraLocation)} / mois par local supplémentaire</strong>. Chaque point de vente dispose de son propre profil, sa propre carte personnalisable, son QR code et ses statistiques, accessible depuis le sélecteur de votre menu latéral.
               </p>
               <select aria-label="Champ de formulaire"
                 value={addonLocationsPack}
                 onChange={(e) => setAddonLocationsPack(Number(e.target.value))}
                 className="w-full sm:w-80 bg-white border border-emerald-400 rounded-xl py-2 px-3 text-xs font-bold text-slate-900"
               >
-                <option value={1}>+1 Point de vente supplémentaire (+1 500 DZD / mois)</option>
-                <option value={2}>+2 Points de vente supplémentaires (+3 000 DZD / mois)</option>
-                <option value={3}>+3 Points de vente supplémentaires (+4 500 DZD / mois)</option>
-                <option value={4}>+4 Points de vente supplémentaires (+6 000 DZD / mois)</option>
-                <option value={5}>+5 Points de vente supplémentaires (+7 500 DZD / mois)</option>
+                <option value={1}>+1 Point de vente supplémentaire (+{formatDzd(ADDON_PRICING_DZD.extraLocation)} / mois)</option>
+                <option value={2}>+2 Points de vente supplémentaires (+{formatDzd(ADDON_PRICING_DZD.extraLocation * 2)} / mois)</option>
+                <option value={3}>+3 Points de vente supplémentaires (+{formatDzd(ADDON_PRICING_DZD.extraLocation * 3)} / mois)</option>
+                <option value={4}>+4 Points de vente supplémentaires (+{formatDzd(ADDON_PRICING_DZD.extraLocation * 4)} / mois)</option>
+                <option value={5}>+5 Points de vente supplémentaires (+{formatDzd(ADDON_PRICING_DZD.extraLocation * 5)} / mois)</option>
               </select>
             </div>
             <a
-              href={getWhatsAppAddonUrl(`+${addonLocationsPack} Point(s) de Vente (Multi-Locaux)`, `+${addonLocationsPack * 1500} DZD / mois`)}
+              href={getWhatsAppAddonUrl(`+${addonLocationsPack} Point(s) de Vente (Multi-Locaux)`, `+${formatDzd(addonLocationsPack * ADDON_PRICING_DZD.extraLocation)} / mois`)}
               target="_blank"
               rel="noreferrer"
               className="w-full py-3 px-4 bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold rounded-xl text-center transition-colors"
             >
-              📲 Commander +{addonLocationsPack} Point(s) de Vente ({addonLocationsPack * 1500} DZD / mois)
+              📲 Commander +{addonLocationsPack} Point(s) de Vente ({formatDzd(addonLocationsPack * ADDON_PRICING_DZD.extraLocation)} / mois)
             </a>
           </div>
         </div>

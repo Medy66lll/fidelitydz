@@ -9,26 +9,27 @@ function read(relPath) {
   return fs.readFileSync(path.join(root, relPath), 'utf8');
 }
 
-test('TRIAL_DAYS is centralized at 30 days', () => {
+test('TRIAL_DAYS is centralized at 30 days and launch offer is 2450 DZD for first 35 merchants', () => {
   const cfg = read('src/lib/pricingConfig.ts');
   assert.match(cfg, /export const TRIAL_DAYS\s*=\s*30;/);
   assert.match(cfg, /export const BASE_PLAN_PRICE_DZD\s*=\s*3900;/);
+  assert.match(cfg, /export const LAUNCH_OFFER_TOTAL_3M_DZD\s*=\s*2450;/);
+  assert.match(cfg, /export const LAUNCH_OFFER_MAX_MERCHANTS\s*=\s*35;/);
 });
 
-test('Pricing breakdown formula matches official addon rates', () => {
-  // Verify formulas mirrored in pricingConfig.ts
+test('Pricing breakdown formula matches reduced official addon rates', () => {
   const calc = ({ cards = 100, push = 100, users = 2, offers = 3, locations = 1 }) => {
     const base = 3900;
-    const c = Math.ceil(Math.max(0, cards - 100) / 100) * 500;
-    const p = Math.ceil(Math.max(0, push - 100) / 100) * 400;
-    const u = Math.max(0, users - 2) * 500;
-    const o = Math.max(0, offers - 3) * 300;
-    const l = Math.max(0, locations - 1) * 1500;
+    const c = Math.ceil(Math.max(0, cards - 100) / 100) * 300;
+    const p = Math.ceil(Math.max(0, push - 100) / 100) * 250;
+    const u = Math.max(0, users - 2) * 300;
+    const o = Math.max(0, offers - 3) * 200;
+    const l = Math.max(0, locations - 1) * 1000;
     return base + c + p + u + o + l;
   };
   assert.equal(calc({}), 3900);
-  assert.equal(calc({ cards: 200 }), 4400);
-  assert.equal(calc({ cards: 300, push: 200, users: 3, offers: 4, locations: 2 }), 7600);
+  assert.equal(calc({ cards: 200 }), 4200);
+  assert.equal(calc({ cards: 300, push: 200, users: 3, offers: 4, locations: 2 }), 6250);
 });
 
 test('Billing page uses single source of truth calculateMonthlyTotalDzd', () => {
@@ -62,25 +63,34 @@ test('No hardcoded placeholder WhatsApp number in API or pricingConfig', () => {
   assert.match(cfg, /PLACEHOLDER_WHATSAPP_NUMBERS/);
 });
 
-test('All 12 required sectors exist in sectorsData.ts', () => {
+test('5 trending sectors exist in sectorsData.ts', () => {
   const sectors = read('src/lib/sectorsData.ts');
   const expectedSlugs = [
-    'cafes-salons-de-the',
     'restaurants',
-    'fast-foods',
-    'boulangeries-patisseries',
     'coiffeurs-barbiers',
     'instituts-de-beaute',
     'boutiques-de-vetements',
     'parfumeries-cosmetiques',
-    'stations-lavage-auto',
-    'salles-de-sport',
-    'superettes-alimentaire',
-    'commerces-de-proximite',
   ];
   for (const slug of expectedSlugs) {
-    assert.ok(sectors.includes(`slug: '${slug}'`), `Missing sector: ${slug}`);
+    assert.ok(sectors.includes(`'${slug}'`), `Missing trending sector: ${slug}`);
   }
+  assert.match(sectors, /TRENDING_SECTOR_SLUGS/);
+});
+
+test('WhatsApp support is restricted to authenticated merchants only', () => {
+  const support = read('src/components/SupportWidget.tsx');
+  const waBtn = read('src/components/WhatsAppButton.tsx');
+  assert.match(support, /if\s*\(!isAuthenticated\)\s*\{\s*return null;/);
+  assert.match(waBtn, /if\s*\(!isAuthenticated\)\s*\{\s*return null;/);
+});
+
+test('Scanner camera stops hardware tracks cleanly on exit', () => {
+  const scanner = read('src/app/scanner/page.tsx');
+  assert.match(scanner, /stopCameraHardware/);
+  assert.match(scanner, /getTracks/);
+  assert.match(scanner, /pagehide/);
+  assert.match(scanner, /visibilitychange/);
 });
 
 test('Analytics module strictly blocks PII keys', () => {

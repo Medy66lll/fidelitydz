@@ -4,7 +4,6 @@ import React from 'react';
 import Link from 'next/link';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
-import WhatsAppButton from '@/components/WhatsAppButton';
 import LoyaltyPassSimulator from '@/components/LoyaltyPassSimulator';
 import InteractiveSandboxDemo from '@/components/InteractiveSandboxDemo';
 import ProfitabilitySimulator from '@/components/ProfitabilitySimulator';
@@ -67,7 +66,6 @@ export default function SectorLandingView({ sector }: { sector: SectorConfig }) 
                     </span>
                     <ArrowRight className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />
                   </Link>
-                  <WhatsAppButton variant="demo" source={`sector_${sector.slug}`} className="!h-14" />
                 </div>
               </div>
 
@@ -257,7 +255,6 @@ export default function SectorLandingView({ sector }: { sector: SectorConfig }) 
         </section>
       </main>
       <Footer />
-      <WhatsAppButton variant="floating" source={`sector_${sector.slug}`} />
     </div>
   );
 }

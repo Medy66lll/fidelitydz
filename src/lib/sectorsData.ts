@@ -58,7 +58,7 @@ export interface SectorConfig {
   faq: SectorFaqItem[];
 }
 
-export const SECTORS_DATA: SectorConfig[] = [
+const ALL_SECTORS_DATA: SectorConfig[] = [
   {
     slug: 'cafes-salons-de-the',
     iconKey: 'Coffee',
@@ -972,6 +972,18 @@ export const SECTORS_DATA: SectorConfig[] = [
     ],
   },
 ];
+
+const TRENDING_SECTOR_SLUGS = new Set([
+  'restaurants',
+  'coiffeurs-barbiers',
+  'instituts-de-beaute',
+  'boutiques-de-vetements',
+  'parfumeries-cosmetiques',
+]);
+
+export const SECTORS_DATA: SectorConfig[] = ALL_SECTORS_DATA.filter((s) =>
+  TRENDING_SECTOR_SLUGS.has(s.slug)
+);
 
 export function getSectorBySlug(slug: string): SectorConfig | undefined {
   return SECTORS_DATA.find((s) => s.slug === slug);

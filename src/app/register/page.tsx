@@ -664,17 +664,15 @@ function RegisterWizardContent() {
               )}
 
               <Input
-                id="reg-reward-fr"
-                label={isAr ? 'عنوان المكافأة (بالفرنسية)' : 'Récompense offerte (français)'}
-                value={rewardTitleFr}
-                onChange={(e) => setRewardTitleFr(e.target.value)}
-              />
-
-              <Input
-                id="reg-reward-ar"
-                label={isAr ? 'عنوان المكافأة (بالعربية)' : 'Récompense offerte (arabe — facultatif)'}
-                value={rewardTitleAr}
-                onChange={(e) => setRewardTitleAr(e.target.value)}
+                id="reg-reward"
+                label={isAr ? 'عنوان المكافأة المقدمة' : 'Récompense offerte'}
+                dir={isAr ? 'rtl' : 'ltr'}
+                value={isAr ? rewardTitleAr || rewardTitleFr : rewardTitleFr}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setRewardTitleFr(val);
+                  setRewardTitleAr(val);
+                }}
               />
 
               <Select

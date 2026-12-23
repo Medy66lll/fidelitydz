@@ -4,7 +4,6 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useLanguage } from '@/context/LanguageContext';
 import AlgerianPaymentBadges from './AlgerianPaymentBadges';
-import WhatsAppButton from './WhatsAppButton';
 import { QrCode, Instagram, Mail } from 'lucide-react';
 import { FIDELITY_INSTAGRAM_URL, FIDELITY_INSTAGRAM_HANDLE, FIDELITY_CONTACT_EMAIL } from '@/lib/db';
 import { SECTORS_DATA } from '@/lib/sectorsData';
@@ -65,13 +64,6 @@ export default function Footer() {
                 <Instagram className="w-4 h-4 text-[#34D399] shrink-0" aria-hidden="true" />
                 <span dir="ltr">{FIDELITY_INSTAGRAM_HANDLE}</span>
               </a>
-              <div className="pt-2">
-                <WhatsAppButton
-                  variant="inline"
-                  source="footer"
-                  className="!h-10 !text-xs !px-3.5"
-                />
-              </div>
             </div>
           </div>
 
@@ -131,7 +123,7 @@ export default function Footer() {
               ))}
               <li>
                 <Link href="/solutions" className="text-[#34D399] hover:underline font-medium">
-                  {isAr ? 'عرض جميع الأنشطة (12)' : 'Voir les 12 secteurs'}
+                  {isAr ? 'عرض جميع الأنشطة (5)' : 'Voir les 5 secteurs'}
                 </Link>
               </li>
             </ul>

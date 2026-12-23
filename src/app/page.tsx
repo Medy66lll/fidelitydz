@@ -3,7 +3,6 @@
 import React from 'react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
-import WhatsAppButton from '@/components/WhatsAppButton';
 import HeroSection from '@/components/landing/HeroSection';
 import ProblemsSolutionsSection from '@/components/landing/ProblemsSolutionsSection';
 import ExplainerVideoSection from '@/components/landing/ExplainerVideoSection';
@@ -40,55 +39,17 @@ export default function LandingPage() {
         {/* 4. Fonctionnement en 3 étapes */}
         <HowItWorksSection />
 
-        {/* 5. Démonstration interactive sans inscription (3 rôles) */}
-        <section id="demo" className="fdz-section bg-[#F8FAFC] border-b border-slate-200">
-          <div className="fdz-container space-y-8">
-            <div className="max-w-3xl mx-auto text-center space-y-3">
-              <p className="text-sm font-semibold text-[#047857]">
-                {isAr ? 'جرّب بنفسك بدون تسجيل' : 'Testez sans créer de compte'}
-              </p>
-              <h2 className="fdz-h2 text-[#0F172A]">
-                {isAr
-                  ? 'ديمو تفاعلي: المدير، الكاشير والزبون'
-                  : 'Essayez FidelityDZ dans la peau du gérant, du caissier et du client'}
-              </h2>
-              <p className="text-base text-slate-600">
-                {isAr
-                  ? 'انتقل بين الأدوار الثلاثة وشاهد كيف تتحدث بطاقة الولاء مباشرة.'
-                  : 'Passez librement d’un rôle à l’autre pour comprendre le fonctionnement réel avant de vous inscrire.'}
-              </p>
-            </div>
-            <InteractiveSandboxDemo />
-          </div>
-        </section>
+        {/* 5. Démonstration interactive simplifiée sans inscription */}
+        <InteractiveSandboxDemo />
 
-        {/* 6. Solutions adaptées aux 12 métiers */}
+        {/* 6. Solutions adaptées aux 5 métiers tendance */}
         <SectorsPreviewSection />
 
         {/* 7. Fonctionnalités principales & Présentation du tableau de bord */}
         <FeaturesAndDashboardSection />
 
-        {/* 8. Simulateur de rentabilité interactif */}
-        <section id="simulateur" className="fdz-section bg-white border-t border-slate-200">
-          <div className="fdz-container space-y-8">
-            <div className="max-w-3xl mx-auto text-center space-y-3">
-              <p className="text-sm font-semibold text-[#047857]">
-                {isAr ? 'حاسبة المردودية التفاعلية' : 'Simulateur de rentabilité'}
-              </p>
-              <h2 className="fdz-h2 text-[#0F172A]">
-                {isAr
-                  ? 'قدّر مردودية برنامج الولاء في محلك'
-                  : 'Estimez l’impact potentiel sur vos ventes'}
-              </h2>
-              <p className="text-base text-slate-600">
-                {isAr
-                  ? 'اختر سيناريو أو عدّل الأرقام حسب نشاطك لمعرفة عدد المشتريات اللازمة لتغطية الاشتراك.'
-                  : 'Choisissez un scénario ou ajustez les curseurs avec vos propres chiffres pour visualiser le seuil de rentabilité.'}
-              </p>
-            </div>
-            <ProfitabilitySimulator />
-          </div>
-        </section>
+        {/* 8. Simulateur de chiffre d'affaires simplifié */}
+        <ProfitabilitySimulator />
 
         {/* 9. Preuves sociales vérifiées (masquée automatiquement si aucune preuve autorisée) */}
         <VerifiedSocialProofSection />
@@ -107,7 +68,6 @@ export default function LandingPage() {
       </main>
 
       <Footer />
-      <WhatsAppButton variant="floating" source="landing" />
     </div>
   );
 }

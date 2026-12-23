@@ -5,6 +5,9 @@
 
 export const TRIAL_DAYS = 30;
 export const BASE_PLAN_PRICE_DZD = 3900;
+export const LAUNCH_OFFER_TOTAL_3M_DZD = 2450; // Prix total à payer pour les 3 premiers mois (35 premiers commerçants)
+export const LAUNCH_OFFER_MONTHS = 3;
+export const LAUNCH_OFFER_MAX_MERCHANTS = 35;
 
 export const INCLUDED_QUOTAS = {
   max_cards: 100,
@@ -15,11 +18,11 @@ export const INCLUDED_QUOTAS = {
 } as const;
 
 export const ADDON_PRICING_DZD = {
-  cardsPer100: 500, // +500 DZD / mois par tranche de +100 cartes actives
-  pushPer100PerWeek: 400, // +400 DZD / mois par tranche de +100 notifications / semaine
-  extraOffer: 300, // +300 DZD / mois par +1 offre active
-  extraUser: 500, // +500 DZD / mois par +1 appareil simultané
-  extraLocation: 1500, // +1 500 DZD / mois par +1 établissement
+  cardsPer100: 300, // +300 DZD / mois par tranche de +100 cartes actives
+  pushPer100PerWeek: 250, // +250 DZD / mois par tranche de +100 notifications / semaine
+  extraOffer: 200, // +200 DZD / mois par +1 offre active
+  extraUser: 300, // +300 DZD / mois par +1 appareil simultané
+  extraLocation: 1000, // +1 000 DZD / mois par +1 établissement
 } as const;
 
 export interface QuotaSelection {

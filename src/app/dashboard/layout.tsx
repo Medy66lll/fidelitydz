@@ -631,7 +631,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         {/* Navigation inférieure mobile (4 entrées essentielles + Plus) */}
         <nav
           aria-label={isAr ? 'تنقل سريع' : 'Navigation mobile rapide'}
-          className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 px-2 pt-1.5 pb-safe grid grid-cols-5 gap-1"
+          className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 px-2 pt-1.5 pb-safe grid grid-cols-5 gap-1 shadow-[0_-2px_10px_rgba(15,23,42,0.06)]"
         >
           {[
             { href: '/dashboard', label: isAr ? 'الرئيسية' : 'Accueil', icon: <LayoutDashboard className="w-5 h-5" /> },

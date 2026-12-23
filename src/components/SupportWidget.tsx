@@ -60,7 +60,12 @@ export default function SupportWidget({
     setTopic(TOPICS_BY_ROLE[newRole][0]);
   };
 
-  const ownerWa = isAuthenticated ? db.getOwnerWhatsapp() : '';
+  // Support WhatsApp réservé uniquement aux commerçants inscrits et connectés
+  if (!isAuthenticated) {
+    return null;
+  }
+
+  const ownerWa = db.getOwnerWhatsapp();
 
   const handleSendSupport = (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,7 +83,7 @@ export default function SupportWidget({
   };
 
   return (
-    <div className="fixed bottom-5 right-5 z-50">
+    <div className="fixed bottom-24 end-4 lg:bottom-6 lg:end-6 z-40">
       {open ? (
         <div
           role="dialog"

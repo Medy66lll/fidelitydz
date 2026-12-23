@@ -12,6 +12,7 @@ import {
 } from '@/lib/pricingConfig';
 import { trackEvent } from '@/lib/analytics';
 import { useLanguage } from '@/context/LanguageContext';
+import { useMerchant } from '@/context/MerchantContext';
 
 export function usePublicWhatsapp() {
   const [waNumber, setWaNumber] = useState<string | null>(null);
@@ -50,8 +51,14 @@ export default function WhatsAppButton({
   fullWidth = false,
 }: WhatsAppButtonProps) {
   const { language } = useLanguage();
+  const { isAuthenticated } = useMerchant();
   const isAr = language === 'ar';
   const { waNumber, isConfigured, loaded } = usePublicWhatsapp();
+
+  // Support WhatsApp strictement réservé aux commerçants inscrits
+  if (!isAuthenticated) {
+    return null;
+  }
 
   const message =
     customMessage ||

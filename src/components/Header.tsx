@@ -68,8 +68,9 @@ export default function Header() {
   };
 
   return (
+    <>
     <header
-      className={`sticky top-0 inset-x-0 z-50 w-full bg-white/95 backdrop-blur-md border-b transition-shadow duration-[180ms] ${
+      className={`sticky top-0 inset-x-0 z-50 w-full bg-white border-b transition-shadow duration-[180ms] ${
         scrolled ? 'border-slate-200 shadow-sm' : 'border-slate-200/70'
       }`}
     >
@@ -124,7 +125,7 @@ export default function Header() {
                   onClick={() => setSectorsMenuOpen(false)}
                   className="px-3 py-2 rounded-[10px] text-sm font-semibold text-[#047857] hover:bg-[#ECFDF5]"
                 >
-                  {isAr ? 'عرض جميع الأنشطة (12)' : 'Voir tous les métiers (12)'}
+                  {isAr ? 'عرض جميع الأنشطة (5)' : 'Voir tous les métiers (5)'}
                 </Link>
                 {SECTORS_DATA.map((sector) => (
                   <Link
@@ -195,8 +196,9 @@ export default function Header() {
           </button>
         </div>
       </div>
+    </header>
 
-      {/* Menu Mobile Accessible */}
+      {/* Menu Mobile Accessible (hors header sticky pour éviter tout bug de hauteur fixed sur mobile) */}
       {mobileMenuOpen && (
         <div
           id="mobile-nav-drawer"
@@ -210,7 +212,7 @@ export default function Header() {
               { href: '/#fonctionnement', label: isAr ? 'كيف يعمل' : 'Fonctionnement' },
               { href: '/#fonctionnalites', label: isAr ? 'المميزات' : 'Fonctionnalités' },
               { href: '/demo', label: isAr ? 'تجربة تفاعلية' : 'Démonstration interactive' },
-              { href: '/solutions', label: isAr ? 'حلول حسب النشاط (12)' : 'Solutions par métier (12)' },
+              { href: '/solutions', label: isAr ? 'حلول حسب النشاط (5)' : 'Solutions par métier (5)' },
               { href: '/#simulateur', label: isAr ? 'حاسبة المردودية' : 'Simulateur de rentabilité' },
               { href: '/#tarifs', label: isAr ? 'الأسعار' : 'Tarifs' },
               { href: '/#faq', label: isAr ? 'المساعدة والأسئلة الشائعة' : 'Aide et FAQ' },
@@ -255,6 +257,6 @@ export default function Header() {
           </div>
         </div>
       )}
-    </header>
+    </>
   );
 }

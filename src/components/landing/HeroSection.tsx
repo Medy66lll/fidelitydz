@@ -89,20 +89,20 @@ export default function HeroSection() {
               </Link>
 
               <a
-                href="#demo"
+                href="#video"
                 className="h-14 px-5 rounded-[12px] bg-white hover:bg-slate-50 text-[#0F172A] border border-slate-300 font-semibold text-[15px] inline-flex items-center justify-center gap-2 shadow-sm transition-colors whitespace-nowrap"
               >
-                <span>{isAr ? 'شاهد العرض التفاعلي' : 'Voir la démonstration'}</span>
+                <Play className="w-4 h-4 fill-current text-[#047857]" aria-hidden="true" />
+                <span>{isAr ? 'شاهد كيف يعمل' : 'Voir comment ça marche'}</span>
               </a>
             </div>
 
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1">
               <a
-                href="#video"
+                href="#demo"
                 className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#047857] hover:text-[#065F46]"
               >
-                <Play className="w-4 h-4 fill-current" aria-hidden="true" />
-                <span>{isAr ? 'شاهد كيف يعمل (60 ثانية)' : 'Voir comment ça marche (60 s)'}</span>
+                <span>{isAr ? 'شاهد العرض التفاعلي' : 'Voir la démonstration'}</span>
               </a>
             </div>
 

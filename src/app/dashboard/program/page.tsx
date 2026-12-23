@@ -479,35 +479,21 @@ export default function LoyaltyStudioPage() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <label className="text-[10px] font-bold text-slate-500 block">
-                        Nom du cadeau (Français)
+                        {isAr ? 'اسم الهدية' : 'Nom du cadeau'}
                       </label>
                       <input
-                        aria-label="Nom du cadeau en français"
+                        aria-label={isAr ? 'اسم الهدية' : 'Nom du cadeau'}
                         type="text"
-                        value={tier.title_fr}
+                        dir={isAr ? 'rtl' : 'ltr'}
+                        value={isAr ? tier.title_ar || tier.title_fr : tier.title_fr}
                         onChange={(e) => {
                           const val = e.target.value;
-                          setRewardTiers((prev) => prev.map((t, i) => (i === idx ? { ...t, title_fr: val } : t)));
+                          setRewardTiers((prev) =>
+                            prev.map((t, i) => (i === idx ? { ...t, title_fr: val, title_ar: val } : t))
+                          );
                         }}
-                        placeholder="Ex: Boisson ou Dessert Offert"
+                        placeholder={isAr ? 'مثال: مشروب أو تحلية مجانية' : 'Ex: Boisson ou Dessert Offert'}
                         className="w-full bg-slate-50 border border-slate-200 rounded-lg py-1 px-2.5 text-xs font-semibold"
-                      />
-                    </div>
-                    <div className="flex-1 min-w-0 hidden sm:block">
-                      <label className="text-[10px] font-bold text-slate-500 block font-arabic text-right">
-                        اسم الهدية (بالعربية)
-                      </label>
-                      <input
-                        aria-label="Nom du cadeau en arabe"
-                        type="text"
-                        dir="rtl"
-                        value={tier.title_ar || ''}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setRewardTiers((prev) => prev.map((t, i) => (i === idx ? { ...t, title_ar: val } : t)));
-                        }}
-                        placeholder="مثال: مشروب أو تحلية مجانية"
-                        className="w-full bg-slate-50 border border-slate-200 rounded-lg py-1 px-2.5 text-xs font-arabic"
                       />
                     </div>
                     <button
@@ -523,20 +509,25 @@ export default function LoyaltyStudioPage() {
             )}
           </div>
 
-          {/* Reward Titles */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 block">{t('reward_name_fr')}</label>
-              <input
-                aria-label="Titre de la récompense en français"
-                type="text"
-                required
-                value={rewardTitleFr}
-                onChange={(e) => setRewardTitleFr(e.target.value)}
-                placeholder="Ex: 10ème Café Offert"
-                className="w-full bg-slate-50 border border-slate-200 focus:border-emerald-500 focus:bg-white rounded-xl py-2.5 px-3.5 text-sm outline-none transition-all"
-              />
-            </div>
+          {/* Reward Title (Single field following active UI language) */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-slate-700 block">
+              {isAr ? 'عنوان المكافأة الرئيسية' : 'Titre de la récompense principale'}
+            </label>
+            <input
+              aria-label={isAr ? 'عنوان المكافأة الرئيسية' : 'Titre de la récompense principale'}
+              type="text"
+              required
+              dir={isAr ? 'rtl' : 'ltr'}
+              value={isAr ? rewardTitleAr || rewardTitleFr : rewardTitleFr}
+              onChange={(e) => {
+                const val = e.target.value;
+                setRewardTitleFr(val);
+                setRewardTitleAr(val);
+              }}
+              placeholder={isAr ? 'مثال: القهوة العاشرة مجاناً' : 'Ex: 10ème Café Offert'}
+              className="w-full bg-slate-50 border border-slate-200 focus:border-emerald-500 focus:bg-white rounded-xl py-2.5 px-3.5 text-sm outline-none transition-all"
+            />
           </div>
 
           {/* Welcome Bonus */}

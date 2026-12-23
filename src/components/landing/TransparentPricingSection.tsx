@@ -1,43 +1,26 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import { useLanguage } from '@/context/LanguageContext';
 import {
   BASE_PLAN_PRICE_DZD,
+  LAUNCH_OFFER_TOTAL_3M_DZD,
+  LAUNCH_OFFER_MONTHS,
+  LAUNCH_OFFER_MAX_MERCHANTS,
   TRIAL_DAYS,
   INCLUDED_QUOTAS,
   ADDON_PRICING_DZD,
-  calculateMonthlyTotalDzd,
   formatDzd,
 } from '@/lib/pricingConfig';
-import { Card, Slider, Badge, Alert } from '@/components/ui';
+import { Card, Badge } from '@/components/ui';
 import AlgerianPaymentBadges from '@/components/AlgerianPaymentBadges';
-import WhatsAppButton from '@/components/WhatsAppButton';
 import { trackEvent } from '@/lib/analytics';
-import { CheckCircle2, ArrowRight, HelpCircle } from 'lucide-react';
+import { CheckCircle2, ArrowRight, Sparkles } from 'lucide-react';
 
 export default function TransparentPricingSection() {
   const { language } = useLanguage();
   const isAr = language === 'ar';
-
-  const [desiredCards, setDesiredCards] = useState<number>(INCLUDED_QUOTAS.max_cards);
-  const [extraPushPacks, setExtraPushPacks] = useState<number>(0);
-  const [extraUsers, setExtraUsers] = useState<number>(0);
-  const [extraOffers, setExtraOffers] = useState<number>(0);
-  const [extraLocations, setExtraLocations] = useState<number>(0);
-
-  const pricing = useMemo(
-    () =>
-      calculateMonthlyTotalDzd({
-        max_cards: desiredCards,
-        max_push_per_week: INCLUDED_QUOTAS.max_push_per_week + extraPushPacks * 100,
-        max_users: INCLUDED_QUOTAS.max_users + extraUsers,
-        max_active_offers: INCLUDED_QUOTAS.max_active_offers + extraOffers,
-        max_locations: INCLUDED_QUOTAS.max_locations + extraLocations,
-      }),
-    [desiredCards, extraPushPacks, extraUsers, extraOffers, extraLocations]
-  );
 
   const includedList = isAr
     ? [
@@ -57,101 +40,98 @@ export default function TransparentPricingSection() {
         'Personnalisation de la carte et affiche QR prête à imprimer',
       ];
 
-  const cardQuotaClarifications = isAr
-    ? [
-        {
-          q: 'ما هي البطاقة النشطة؟',
-          a: 'كل بطاقة زبون مسجّلة ومفعّلة في متجرك ضمن باقتك الأساسية (حتى 100 بطاقة).',
-        },
-        {
-          q: 'هل البطاقة غير النشطة تحرّر مكاناً؟',
-          a: 'لا يتم حذف الزبون الغائب تلقائياً لحفظ تاريخه ومكافآته. يمكنك تحميل قائمة الزبائن ثم زيادة السعة فقط عند الحاجة.',
-        },
-        {
-          q: 'ماذا يحدث عند بلوغ 100 بطاقة؟',
-          a: 'تستمر البطاقات الـ100 الموجودة في العمل بشكل طبيعي تماماً. الزبائن الجدد لا يضيعون، بل يدخلون قائمة انتظار وتُفعّل بطاقاتهم فور إضافة سعة.',
-        },
-        {
-          q: 'هل الإضافات شهرية أم مرة واحدة؟',
-          a: 'الإضافات شهرية وبدون التزام: يمكنك رفع السعة عندما يكبر محلك (مثلاً +100 بطاقة بـ +500 دج/شهر).',
-        },
-      ]
-    : [
-        {
-          q: 'Qu’est-ce qu’une carte active ?',
-          a: 'Chaque carte client inscrite et utilisable dans votre commerce au sein de votre quota mensuel (100 cartes dans le forfait de base).',
-        },
-        {
-          q: 'Une carte inactive libère-t-elle une place ?',
-          a: 'Non : pour ne pas effacer l’historique ni les récompenses d’un client qui revient plus tard, sa carte est conservée. Vous pouvez télécharger votre liste à tout moment.',
-        },
-        {
-          q: 'Que se passe-t-il quand le quota est atteint ?',
-          a: 'Vos 100 cartes existantes restent pleinement utilisables. Les nouveaux clients qui scannent sont placés en file d’attente sans être perdus, puis débloqués dès que vous ajoutez une extension.',
-        },
-        {
-          q: 'Les extensions sont-elles mensuelles ou ponctuelles ?',
-          a: 'Les extensions sont mensuelles et sans engagement : vous n’ajoutez de la capacité (par ex. +100 cartes à +500 DZD/mois) que lorsque votre activité en a besoin.',
-        },
-      ];
+  const addonsList = [
+    {
+      label: isAr ? '+100 بطاقة زبون إضافية' : '+100 cartes clients actives',
+      price: ADDON_PRICING_DZD.cardsPer100,
+    },
+    {
+      label: isAr ? '+100 إشعار أسبوعياً' : '+100 notifications / semaine',
+      price: ADDON_PRICING_DZD.pushPer100PerWeek,
+    },
+    {
+      label: isAr ? '+1 جهاز كاشير إضافي' : '+1 appareil supplémentaire',
+      price: ADDON_PRICING_DZD.extraUser,
+    },
+    {
+      label: isAr ? '+1 عرض ترويجي إضافي' : '+1 offre active supplémentaire',
+      price: ADDON_PRICING_DZD.extraOffer,
+    },
+    {
+      label: isAr ? '+1 فرع / محل إضافي' : '+1 établissement supplémentaire',
+      price: ADDON_PRICING_DZD.extraLocation,
+    },
+  ];
 
   return (
     <section id="tarifs" className="fdz-section bg-[#F8FAFC] border-t border-slate-200">
-      <div className="fdz-container space-y-12">
+      <div className="fdz-container space-y-10">
         <div className="max-w-3xl mx-auto text-center space-y-3">
           <p className="text-sm font-semibold text-[#047857]">
-            {isAr ? 'تسعيرة واضحة وشفافة' : 'Tarification transparente'}
+            {isAr ? 'تسعيرة واضحة وشفافة' : 'Tarification simple et transparente'}
           </p>
           <h2 className="fdz-h2 text-[#0F172A]">
             {isAr
-              ? `جرّب مجاناً لمدة ${TRIAL_DAYS} يوماً، ثم ادفع حسب احتياجك`
-              : `Commencez par ${TRIAL_DAYS} jours gratuits, sans surprise ensuite`}
+              ? `جرّب مجاناً لمدة ${TRIAL_DAYS} يوماً، ثم استفد من عرض الإطلاق`
+              : `${TRIAL_DAYS} jours gratuits, puis une offre de lancement dédiée`}
           </h2>
           <p className="text-base text-slate-600">
             {isAr
               ? 'بدون عمولة على المبيعات وبدون رسوم خفية. الدفع بالدينار الجزائري عبر بريدي موب أو CCP.'
-              : 'Aucune commission sur vos ventes, aucun frais d’installation. Vous payez uniquement votre forfait de base et les extensions que vous choisissez.'}
+              : 'Aucune commission sur vos ventes, aucun frais d’installation. Paiement simple en dinars algériens.'}
           </p>
         </div>
 
-        {/* Grille 2 colonnes : Forfait de base + Simulateur du quota */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Forfait de base */}
-          <Card className="lg:col-span-5 border-2 border-[#047857] space-y-6 p-6 sm:p-8">
-            <div className="space-y-2">
-              <Badge tone="success">
-                {isAr
-                  ? `${TRIAL_DAYS} يوماً تجربة مجانية`
-                  : `${TRIAL_DAYS} jours d’essai gratuit`}
-              </Badge>
-              <h3 className="text-xl font-bold text-[#0F172A]">
-                {isAr ? 'الاشتراك الأساسي (100 بطاقة)' : 'Forfait de base (100 cartes actives)'}
-              </h3>
-              <div className="flex items-baseline gap-2 pt-1">
-                <span className="text-4xl font-bold text-[#0F172A] tabular-nums" dir="ltr">
-                  {formatDzd(BASE_PLAN_PRICE_DZD, isAr)}
-                </span>
-                <span className="text-sm font-medium text-slate-600">
-                  {isAr ? '/ شهر' : '/ mois'}
-                </span>
+        <div className="max-w-4xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+          {/* Carte Offre de lancement + Forfait de base */}
+          <Card className="lg:col-span-7 border-2 border-[#047857] space-y-6 p-6 sm:p-8 flex flex-col justify-between">
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone="success">
+                  <span className="inline-flex items-center gap-1">
+                    <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                    {isAr
+                      ? `عرض الإطلاق — أول ${LAUNCH_OFFER_MAX_MERCHANTS} تاجراً`
+                      : `Offre lancement — ${LAUNCH_OFFER_MAX_MERCHANTS} premiers commerçants`}
+                  </span>
+                </Badge>
+                <Badge tone="neutral">
+                  {isAr ? `${TRIAL_DAYS} يوماً مجاناً` : `${TRIAL_DAYS} jours gratuits`}
+                </Badge>
               </div>
-              <p className="text-sm text-slate-600">
-                {isAr
-                  ? 'مثالي للانطلاق وقياس عودة الزبائن. يمكنك إضافة سعة إضافية في أي وقت عند نمو محلك.'
-                  : 'Idéal pour démarrer dans votre commerce. Des extensions mensuelles optionnelles sont disponibles si vous dépassez les quotas inclus.'}
-              </p>
+
+              <div className="rounded-[16px] bg-[#ECFDF5] border border-[#A7F3D0] p-4 space-y-1">
+                <p className="text-xs font-semibold text-[#065F46]">
+                  {isAr
+                    ? `المبلغ الإجمالي للأشهر الـ ${LAUNCH_OFFER_MONTHS} الأولى (بعد التجربة المجانية)`
+                    : `Prix total à payer pour les ${LAUNCH_OFFER_MONTHS} premiers mois`}
+                </p>
+                <div className="flex flex-wrap items-baseline gap-2.5">
+                  <span className="text-4xl font-bold text-[#0F172A] tabular-nums" dir="ltr">
+                    {formatDzd(LAUNCH_OFFER_TOTAL_3M_DZD, isAr)}
+                  </span>
+                  <span className="text-sm font-semibold text-[#047857]">
+                    {isAr ? `لـ ${LAUNCH_OFFER_MONTHS} أشهر كاملة` : `pour les ${LAUNCH_OFFER_MONTHS} premiers mois`}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 pt-1">
+                  {isAr
+                    ? `بعد الأشهر الـ ${LAUNCH_OFFER_MONTHS} الأولى : ${formatDzd(BASE_PLAN_PRICE_DZD, true)} / شهر بدون التزام.`
+                    : `Ensuite : ${formatDzd(BASE_PLAN_PRICE_DZD)} / mois, sans engagement.`}
+                </p>
+              </div>
+
+              <ul className="space-y-2.5 pt-1">
+                {includedList.map((item) => (
+                  <li key={item} className="flex items-start gap-2.5 text-sm text-slate-700">
+                    <CheckCircle2 className="w-4 h-4 text-[#047857] shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
 
-            <ul className="space-y-3 border-y border-slate-200 py-5">
-              {includedList.map((item) => (
-                <li key={item} className="flex items-start gap-2.5 text-sm text-slate-700">
-                  <CheckCircle2 className="w-4 h-4 text-[#047857] shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
-
-            <div className="space-y-3">
+            <div className="space-y-3 pt-4 border-t border-slate-100">
               <Link
                 href="/register"
                 onClick={() => {
@@ -168,191 +148,50 @@ export default function TransparentPricingSection() {
                 <ArrowRight className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />
               </Link>
 
-              <WhatsAppButton
-                variant="subtle"
-                fullWidth
-                source="pricing_section"
-                label={isAr ? 'اسألنا على واتساب عن الأسعار' : 'Une question ? Discuter sur WhatsApp'}
-              />
-
               <p className="text-xs text-center text-slate-500">
                 {isAr
                   ? 'بدون التزام • بدون وسيلة دفع للبدء'
                   : 'Sans engagement • Aucun moyen de paiement requis pour commencer'}
               </p>
-            </div>
 
-            <div className="pt-4 border-t border-slate-100 text-center space-y-2">
-              <p className="text-xs font-medium text-slate-600">
-                {isAr ? 'وسائل الدفع بالدينار الجزائري :' : 'Paiement en dinars algériens :'}
-              </p>
-              <div className="flex justify-center">
+              <div className="pt-2 flex justify-center">
                 <AlgerianPaymentBadges size="sm" />
               </div>
             </div>
           </Card>
 
-          {/* Simulateur de quota & coût total réel */}
-          <Card className="lg:col-span-7 space-y-6 p-6 sm:p-8">
-            <div className="space-y-1">
-              <h3 className="text-xl font-bold text-[#0F172A]">
-                {isAr
-                  ? 'احسب التكلفة الشهرية الحقيقية حسب عدد بطاقاتك'
-                  : 'Estimez votre coût mensuel exact selon vos besoins'}
-              </h3>
-              <p className="text-sm text-slate-600">
-                {isAr
-                  ? 'حرّك المؤشر لمعرفة السعر الإجمالي مع الإضافات الشهرية الاختيارية.'
-                  : 'Sélectionnez le nombre de cartes actives souhaitées et les options éventuelles.'}
-              </p>
-            </div>
-
-            <Slider
-              id="pricing-cards-slider"
-              label={isAr ? 'عدد البطاقات النشطة المطلوبة' : 'Nombre de cartes clients actives souhaitées'}
-              value={desiredCards}
-              min={100}
-              max={2000}
-              step={100}
-              displayValue={`${desiredCards} ${isAr ? 'بطاقة' : 'cartes'}`}
-              onChange={(v) => {
-                setDesiredCards(v);
-                trackEvent('pricing_view', { source: 'quota_calculator' });
-              }}
-              helper={
-                isAr
-                  ? `الباقة الأساسية تشمل 100 بطاقة • كل +100 بطاقة إضافية = +${formatDzd(ADDON_PRICING_DZD.cardsPer100, true)}/شهر`
-                  : `100 cartes incluses • Chaque tranche de +100 cartes = +${formatDzd(ADDON_PRICING_DZD.cardsPer100)} / mois`
-              }
-            />
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {[
-                {
-                  label: isAr ? 'حزم +100 إشعار' : '+100 notif./sem',
-                  price: ADDON_PRICING_DZD.pushPer100PerWeek,
-                  val: extraPushPacks,
-                  set: setExtraPushPacks,
-                },
-                {
-                  label: isAr ? 'أجهزة إضافية' : '+1 appareil',
-                  price: ADDON_PRICING_DZD.extraUser,
-                  val: extraUsers,
-                  set: setExtraUsers,
-                },
-                {
-                  label: isAr ? 'عروض إضافية' : '+1 offre active',
-                  price: ADDON_PRICING_DZD.extraOffer,
-                  val: extraOffers,
-                  set: setExtraOffers,
-                },
-                {
-                  label: isAr ? 'فروع إضافية' : '+1 établissement',
-                  price: ADDON_PRICING_DZD.extraLocation,
-                  val: extraLocations,
-                  set: setExtraLocations,
-                },
-              ].map((opt) => (
-                <div key={opt.label} className="rounded-[12px] border border-slate-200 bg-[#F8FAFC] p-3 space-y-2">
-                  <p className="text-xs font-semibold text-slate-800">{opt.label}</p>
-                  <p className="text-[11px] text-slate-500 tabular-nums" dir="ltr">
-                    +{formatDzd(opt.price, isAr)}/mois
-                  </p>
-                  <div className="flex items-center justify-between bg-white border border-slate-300 rounded-[8px] px-1 py-0.5">
-                    <button
-                      type="button"
-                      aria-label={`Diminuer ${opt.label}`}
-                      onClick={() => opt.set(Math.max(0, opt.val - 1))}
-                      className="w-7 h-7 rounded font-bold text-slate-700 hover:bg-slate-100"
-                    >
-                      −
-                    </button>
-                    <span className="text-sm font-bold text-slate-900 tabular-nums">{opt.val}</span>
-                    <button
-                      type="button"
-                      aria-label={`Augmenter ${opt.label}`}
-                      onClick={() => opt.set(Math.min(10, opt.val + 1))}
-                      className="w-7 h-7 rounded font-bold text-slate-700 hover:bg-slate-100"
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Détail du total mensuel réel */}
-            <div className="rounded-[16px] bg-[#0F172A] text-white p-5 space-y-2.5 text-sm">
-              <div className="flex justify-between text-slate-300">
-                <span>{isAr ? 'الاشتراك الأساسي (100 بطاقة)' : 'Forfait de base (100 cartes)'}</span>
-                <span className="tabular-nums" dir="ltr">{formatDzd(pricing.basePrice, isAr)}</span>
+          {/* Tarifs réduits des extensions de quotas (optionnels) */}
+          <Card className="lg:col-span-5 p-6 sm:p-8 flex flex-col justify-between space-y-6">
+            <div className="space-y-4">
+              <div className="space-y-1">
+                <h3 className="text-lg font-bold text-[#0F172A]">
+                  {isAr ? 'إضافات اختيارية عند نمو محلك' : 'Extensions optionnelles à prix réduit'}
+                </h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  {isAr
+                    ? 'إذا تجاوزت 100 بطاقة، تبقى بطاقاتك شغالة ويمكنك زيادة السعة فقط عند الحاجة.'
+                    : 'Vos 100 cartes incluses suffisent pour démarrer. Ajoutez de la capacité uniquement si votre commerce grandit.'}
+                </p>
               </div>
-              {pricing.cardsAddon > 0 && (
-                <div className="flex justify-between text-slate-300">
-                  <span>+{pricing.extraCards} {isAr ? 'بطاقة إضافية' : 'cartes supplémentaires'}</span>
-                  <span className="tabular-nums" dir="ltr">+{formatDzd(pricing.cardsAddon, isAr)}</span>
-                </div>
-              )}
-              {pricing.pushAddon > 0 && (
-                <div className="flex justify-between text-slate-300">
-                  <span>+{pricing.extraPush} {isAr ? 'إشعار/أسبوع' : 'notif./sem.'}</span>
-                  <span className="tabular-nums" dir="ltr">+{formatDzd(pricing.pushAddon, isAr)}</span>
-                </div>
-              )}
-              {pricing.usersAddon > 0 && (
-                <div className="flex justify-between text-slate-300">
-                  <span>+{pricing.extraUsers} {isAr ? 'أجهزة' : 'appareil(s)'}</span>
-                  <span className="tabular-nums" dir="ltr">+{formatDzd(pricing.usersAddon, isAr)}</span>
-                </div>
-              )}
-              {pricing.offersAddon > 0 && (
-                <div className="flex justify-between text-slate-300">
-                  <span>+{pricing.extraOffers} {isAr ? 'عروض' : 'offre(s)'}</span>
-                  <span className="tabular-nums" dir="ltr">+{formatDzd(pricing.offersAddon, isAr)}</span>
-                </div>
-              )}
-              {pricing.locationsAddon > 0 && (
-                <div className="flex justify-between text-slate-300">
-                  <span>+{pricing.extraLocations} {isAr ? 'فروع' : 'établissement(s)'}</span>
-                  <span className="tabular-nums" dir="ltr">+{formatDzd(pricing.locationsAddon, isAr)}</span>
-                </div>
-              )}
-              <div className="pt-3 mt-1 border-t border-slate-700 flex items-baseline justify-between">
-                <span className="font-semibold text-white">
-                  {isAr ? 'التكلفة الشهرية الإجمالية' : 'Total mensuel estimé'}
-                </span>
-                <span className="text-2xl font-bold text-[#34D399] tabular-nums" dir="ltr">
-                  {formatDzd(pricing.totalDzd, isAr)}
-                </span>
-              </div>
+
+              <ul className="divide-y divide-slate-100 border-y border-slate-100">
+                {addonsList.map((addon) => (
+                  <li key={addon.label} className="py-3 flex items-center justify-between gap-3 text-sm">
+                    <span className="text-slate-700 font-medium">{addon.label}</span>
+                    <span className="font-bold text-[#047857] tabular-nums shrink-0" dir="ltr">
+                      +{formatDzd(addon.price, isAr)} / {isAr ? 'شهر' : 'mois'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </div>
 
-            <Alert tone="info" title={isAr ? 'كيف نساعدك على عدم تجاوز الحد فجأة؟' : 'Vous êtes prévenu avant toute limite'}>
+            <div className="rounded-[12px] bg-[#F8FAFC] border border-slate-200 p-4 text-xs text-slate-600 leading-relaxed">
               {isAr
-                ? 'تعرض لوحة التحكم مؤشراً واضحاً لعدد البطاقات مع تنبيه عند 80% و90% و100%.'
-                : 'Votre tableau de bord affiche une jauge de quota avec des alertes automatiques à 80 %, 90 % et 100 %, et un accès direct aux extensions.'}
-            </Alert>
+                ? 'تنبيهات تلقائية داخل لوحة التحكم عند 80% و90% و100% من الحد، ولا يتم حذف أي زبون أبداً.'
+                : 'Alertes automatiques dans votre tableau de bord à 80 %, 90 % et 100 % du quota. Vos cartes existantes restent toujours utilisables.'}
+            </div>
           </Card>
-        </div>
-
-        {/* Clarification explicite des 100 cartes actives */}
-        <div className="space-y-4">
-          <div className="flex items-center gap-2">
-            <HelpCircle className="w-5 h-5 text-[#047857]" aria-hidden="true" />
-            <h3 className="text-lg font-semibold text-[#0F172A]">
-              {isAr
-                ? 'كل ما تحتاج معرفته حول حد الـ100 بطاقة نشطة'
-                : 'Comprendre précisément le fonctionnement des 100 cartes actives'}
-            </h3>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {cardQuotaClarifications.map((item) => (
-              <Card key={item.q} className="p-5 space-y-2">
-                <h4 className="text-sm font-semibold text-[#0F172A]">{item.q}</h4>
-                <p className="text-xs text-slate-600 leading-relaxed">{item.a}</p>
-              </Card>
-            ))}
-          </div>
         </div>
       </div>
     </section>

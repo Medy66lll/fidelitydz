@@ -38,7 +38,7 @@ export default function CashierScannerPage() {
   const router = useRouter();
   const isAr = language === 'ar';
 
-  const [activeTab, setActiveTab] = useState<'camera' | 'search'>('search');
+  const [activeTab, setActiveTab] = useState<'camera' | 'search'>('camera');
   const [phoneSearch, setPhoneSearch] = useState('');
   const [activeCard, setActiveCard] = useState<CustomerCard | null>(null);
   const [activeProgram, setActiveProgram] = useState<LoyaltyProgram | null>(null);
@@ -116,96 +116,138 @@ export default function CashierScannerPage() {
     };
   }, []);
 
-  // Initialisation du scanner caméra via html5-qrcode
-  useEffect(() => {
-    if (activeTab === 'camera') {
-      let isMounted = true;
-      setCameraError(null);
-
-      import('html5-qrcode')
-        .then(({ Html5Qrcode }) => {
-          if (!isMounted) return;
-          try {
-            const scanner = new Html5Qrcode('qr-reader');
-            html5QrCodeRef.current = scanner;
-
-            scanner
-              .start(
-                { facingMode: 'environment' },
-                {
-                  fps: 10,
-                  qrbox: { width: 250, height: 250 },
-                },
-                async (decodedText) => {
-                  soundFX.playBeep();
-                  scanner
-                    .stop()
-                    .then(() => {
-                      setScannerInitialized(false);
-                    })
-                    .catch(() => {});
-
-                  let liveFresh = false;
-                  if (decodedText.includes('#t=')) {
-                    const epochStr = decodedText.split('#t=')[1];
-                    const minEpoch = parseInt(epochStr, 10);
-                    if (!isNaN(minEpoch)) {
-                      const curMin = Math.floor(Date.now() / 60000);
-                      if (Math.abs(curMin - minEpoch) <= 2) {
-                        liveFresh = true;
-                      }
-                    }
-                  }
-                  setIsLiveScanVerified(liveFresh);
-
-                  const fetched = await db.fetchCardByTokenAsync(decodedText);
-                  let found = fetched.card || db.getCardByToken(decodedText);
-                  if (!found && currentMerchant) {
-                    found = db.getCardByPhone(currentMerchant.id, decodedText);
-                  }
-
-                  if (found && found.merchant_id === currentMerchant?.id) {
-                    setActiveCard(found);
-                    if (currentMerchant) {
-                      setActiveProgram(db.getProgramByMerchantId(currentMerchant.id));
-                    }
-                    setActiveTab('search');
-                    setFeedbackMessage(
-                      liveFresh
-                        ? '🛡️ Client en direct : Scan Anti-Capture Validé !'
-                        : t('customer_found')
-                    );
-                  } else {
-                    setErrorMessage(`QR Code invalide ou appartenant à un autre commerce (${decodedText})`);
-                  }
-                },
-                () => {}
-              )
-              .then(() => {
-                if (isMounted) setScannerInitialized(true);
-              })
-              .catch(() => {
-                if (isMounted) {
-                  setCameraError(
-                    isAr
-                      ? 'تعذر الوصول إلى الكاميرا. يمكنك استخدام البحث برقم الهاتف أدناه.'
-                      : 'Caméra indisponible ou autorisation refusée. Utilisez la recherche par numéro.'
-                  );
-                }
-              });
-          } catch {}
-        })
-        .catch(() => {});
-
-      return () => {
-        isMounted = false;
-        if (html5QrCodeRef.current) {
-          try {
-            html5QrCodeRef.current.stop().catch(() => {});
-          } catch {}
-        }
-      };
+  // Fonction stricte d'arrêt matériel de la caméra (éteint immédiatement le capteur en quittant la page)
+  const stopCameraHardware = () => {
+    const scanner = html5QrCodeRef.current;
+    html5QrCodeRef.current = null;
+    if (scanner) {
+      try {
+        Promise.resolve(scanner.stop())
+          .catch(() => {})
+          .finally(() => {
+            try {
+              scanner.clear();
+            } catch {}
+          });
+      } catch {}
     }
+    if (typeof document !== 'undefined') {
+      const container = document.getElementById('qr-reader');
+      const videos = container ? container.querySelectorAll('video') : document.querySelectorAll('video');
+      videos.forEach((video) => {
+        const stream = video.srcObject as MediaStream | null;
+        if (stream && typeof stream.getTracks === 'function') {
+          stream.getTracks().forEach((track) => {
+            try {
+              track.stop();
+            } catch {}
+          });
+        }
+        video.srcObject = null;
+      });
+    }
+    setScannerInitialized(false);
+  };
+
+  // Initialisation du scanner caméra via html5-qrcode avec arrêt garanti à la sortie de la page
+  useEffect(() => {
+    if (activeTab !== 'camera') {
+      stopCameraHardware();
+      return;
+    }
+
+    let isMounted = true;
+    setCameraError(null);
+
+    const handlePageExit = () => stopCameraHardware();
+    const handleVisibility = () => {
+      if (document.hidden) stopCameraHardware();
+    };
+    window.addEventListener('pagehide', handlePageExit);
+    window.addEventListener('beforeunload', handlePageExit);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    import('html5-qrcode')
+      .then(({ Html5Qrcode }) => {
+        if (!isMounted) return;
+        try {
+          const scanner = new Html5Qrcode('qr-reader');
+          html5QrCodeRef.current = scanner;
+
+          scanner
+            .start(
+              { facingMode: 'environment' },
+              {
+                fps: 10,
+                qrbox: { width: 250, height: 250 },
+              },
+              async (decodedText) => {
+                soundFX.playBeep();
+                stopCameraHardware();
+
+                let liveFresh = false;
+                if (decodedText.includes('#t=')) {
+                  const epochStr = decodedText.split('#t=')[1];
+                  const minEpoch = parseInt(epochStr, 10);
+                  if (!isNaN(minEpoch)) {
+                    const curMin = Math.floor(Date.now() / 60000);
+                    if (Math.abs(curMin - minEpoch) <= 2) {
+                      liveFresh = true;
+                    }
+                  }
+                }
+                setIsLiveScanVerified(liveFresh);
+
+                const fetched = await db.fetchCardByTokenAsync(decodedText);
+                let found = fetched.card || db.getCardByToken(decodedText);
+                if (!found && currentMerchant) {
+                  found = db.getCardByPhone(currentMerchant.id, decodedText);
+                }
+
+                if (found && found.merchant_id === currentMerchant?.id) {
+                  setActiveCard(found);
+                  if (currentMerchant) {
+                    setActiveProgram(db.getProgramByMerchantId(currentMerchant.id));
+                  }
+                  setActiveTab('search');
+                  setFeedbackMessage(
+                    liveFresh
+                      ? '🛡️ Client en direct : Scan Anti-Capture Validé !'
+                      : t('customer_found')
+                  );
+                } else {
+                  setErrorMessage(`QR Code invalide ou appartenant à un autre commerce (${decodedText})`);
+                }
+              },
+              () => {}
+            )
+            .then(() => {
+              if (!isMounted) {
+                stopCameraHardware();
+                return;
+              }
+              setScannerInitialized(true);
+            })
+            .catch(() => {
+              if (isMounted) {
+                setCameraError(
+                  isAr
+                    ? 'تعذر الوصول إلى الكاميرا. يمكنك استخدام البحث برقم الهاتف أدناه.'
+                    : 'Caméra indisponible ou autorisation refusée. Utilisez la recherche par numéro.'
+                );
+              }
+            });
+        } catch {}
+      })
+      .catch(() => {});
+
+    return () => {
+      isMounted = false;
+      window.removeEventListener('pagehide', handlePageExit);
+      window.removeEventListener('beforeunload', handlePageExit);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      stopCameraHardware();
+    };
   }, [activeTab, currentMerchant, isAr, t]);
 
   if (isLoadingAuth || !isAuthenticated || !currentMerchant) {
